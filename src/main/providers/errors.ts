@@ -20,6 +20,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   unsupported: tk('Функция не поддерживается моделью'),
   asr_unavailable: tk('Распознавание речи недоступно'),
   device_unavailable: tk('Устройство недоступно'),
+  license_required: tk('Нужен вход через Telegram (Capri Academy Pro)'),
   unknown: tk('Неизвестная ошибка')
 }
 
@@ -72,6 +73,13 @@ function extractMessage(body: string): string {
   } catch {
     return body
   }
+}
+
+const OVERFLOW = /context.{0,20}(length|window|limit|size)|too long|too many tokens|maximum.{0,30}tokens|token.{0,10}(limit|count)|exceeds?.{0,40}(token|context)|prompt is too long/i
+
+/** The request was larger than the model's context window. Providers word it differently, but all within these words. */
+export function isContextOverflow(err: AppError): boolean {
+  return (err.code === 'bad_request' || err.code === 'unknown') && OVERFLOW.test(`${err.message} ${err.detail ?? ''}`)
 }
 
 export function toAppError(e: unknown): AppError {

@@ -157,6 +157,22 @@ describe('a key that Gemini rejects', () => {
   })
 })
 
+describe('anthropic request', () => {
+  it('marks the stable system prompt for prompt caching', async () => {
+    mode = 'ok'
+    await runStream(adapter('anthropic'), req, new AbortController().signal, { onText: () => {} }, { timeoutMs: 1500 })
+    expect(lastBody.system).toEqual([{ type: 'text', text: 'sys', cache_control: { type: 'ephemeral' } }])
+  })
+
+  it('asks for the server-side refusal fallback only on models that have one', async () => {
+    mode = 'ok'
+    await runStream(adapter('anthropic'), { ...req, model: 'claude-fable-5-2' }, new AbortController().signal, { onText: () => {} }, { timeoutMs: 1500 })
+    expect(lastBody.fallbacks).toBe('default')
+    await runStream(adapter('anthropic'), { ...req, model: 'claude-haiku-5-5' }, new AbortController().signal, { onText: () => {} }, { timeoutMs: 1500 })
+    expect(lastBody.fallbacks).toBeUndefined()
+  })
+})
+
 describe.each(['openai', 'anthropic', 'gemini'] as ProviderProtocol[])('%s adapter', (proto) => {
   it('streams text and usage', async () => {
     mode = 'ok'

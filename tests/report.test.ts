@@ -20,7 +20,7 @@ const base: ReportInput = {
   env: { windowsBuild: 22631, avx: 'ok', avx2: 'fail', vcRuntime: 'fail', missingDlls: ['vcruntime140_1.dll'], loopbackPort: 'ok' },
   log: [
     { at: 1, kind: 'asr_exit', data: '{"code":-1073741515,"path":"C:\\\\Users\\\\alice\\\\AppData\\\\Roaming\\\\copilot"}' },
-    { at: 2, kind: 'session_question', data: '{"text":"секретный вопрос собеседника"}' },
+    { at: 2, kind: 'session_question', data: '{"text":"секретный вопрос преподавателя"}' },
     { at: 3, kind: 'uncaught', data: 'Error at C:\\Users\\alice\\app.js' }
   ]
 }
@@ -28,7 +28,7 @@ const base: ReportInput = {
 describe('diagnostics report', () => {
   it('has versions, hardware, ASR state and the environment check', () => {
     const r = buildReport(base)
-    expect(r).toContain('Copilot 0.3.0 (Electron 45.1.0)')
+    expect(r).toContain('Capri CoPilot 0.3.0 (Electron 45.1.0)')
     expect(r).toContain('AVX=ok AVX2=fail VC++=fail (missing vcruntime140_1.dll)')
     expect(r).toContain('ASR error: whisper-server завершился при запуске')
   })

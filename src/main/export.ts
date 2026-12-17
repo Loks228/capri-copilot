@@ -3,7 +3,7 @@ import { redact } from './storage/redact'
 
 type Row = Record<string, unknown>
 
-const KIND: Record<string, string> = { say: 'Say it', points: tk('Тезисы'), deep: tk('Подробно'), screen: tk('Экран') }
+const KIND: Record<string, string> = { say: tk('Ответ'), points: tk('Тезисы'), deep: tk('Подробно'), screen: tk('Экран'), refine: tk('Уточнение') }
 
 function ts(ms: unknown): string {
   const n = Number(ms ?? 0)
@@ -14,7 +14,7 @@ function ts(ms: unknown): string {
 
 export function exportSession(d: { session: Row | undefined; segments: Row[]; questions: Row[]; answers: Row[] }, fmt: 'md' | 'json'): string {
   if (!d.session) throw new Error(t('Сессия не найдена'))
-  if (fmt === 'json') return redact(JSON.stringify({ format: 'copilot/session@1', ...d }, null, 2))
+  if (fmt === 'json') return redact(JSON.stringify({ format: 'capri-copilot/session@1', ...d }, null, 2))
 
   const latest = new Map<string, Row>()
   for (const q of d.questions) latest.set(String(q.id), q)
@@ -37,6 +37,6 @@ export function exportSession(d: { session: Row | undefined; segments: Row[]; qu
     }
   }
   lines.push(t('## Транскрипт'), '')
-  for (const s of d.segments) lines.push(`- \`${ts(s.start_ms)}\` **${s.source === 'remote' ? t('Собеседник') : t('Я')}:** ${s.text}`)
+  for (const s of d.segments) lines.push(`- \`${ts(s.start_ms)}\` **${s.source === 'remote' ? t('Преподаватель') : t('Я')}:** ${s.text}`)
   return redact(lines.join('\n'))
 }

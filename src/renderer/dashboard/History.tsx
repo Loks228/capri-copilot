@@ -70,7 +70,7 @@ export function History() {
         </div>
         <div className="card col scroll hist-detail">
           {!detail ? (
-            <div className="muted">{t('Выберите сессию слева.')}</div>
+            <div className="muted">{t('Выберите сессию в списке.')}</div>
           ) : (
             <>
               <div className="row between">
@@ -104,7 +104,7 @@ export function History() {
               <div className="col small" style={{ gap: 3 }}>
                 {detail.segments.map((s) => (
                   <div key={String(s.id)}>
-                    <b>{s.source === 'remote' ? t('Собеседник') : t('Я')}:</b> {String(s.text)}
+                    <b>{s.source === 'remote' ? t('Преподаватель') : t('Я')}:</b> {String(s.text)}
                   </div>
                 ))}
               </div>

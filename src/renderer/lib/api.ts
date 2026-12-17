@@ -1,3 +1,5 @@
+import type { DefenseQuestion, DeskReply, StudioRect, StudioScreen } from '@shared/copilot'
+import type { AcademyLibrary, AcademySyncResult, LicenseView } from '@shared/license'
 import type { MediaAccessReport, PrivacyPane } from '@shared/media'
 import type {
   AnswerKind,
@@ -6,7 +8,12 @@ import type {
   CutWhen,
   AsrStatus,
   DeepPartial,
+  DefenseMode,
   DiagReport,
+  Drill,
+  DrillBusy,
+  DrillView,
+  ImportReport,
   KnowledgeDoc,
   ModelInfo,
   OutgoingPreview,
@@ -14,6 +21,8 @@ import type {
   ProviderConfig,
   UiLang,
   ProviderPreset,
+  RefineAction,
+  RefineSource,
   ResumableSession,
   ScreenTask,
   SessionSummary,
@@ -23,11 +32,13 @@ import type {
   ShortcutResult,
   PlaybackDevice,
   SystemAudioMessage,
-  SystemAudioStart
+  SystemAudioStart,
+  Workspace
 } from '@shared/types'
 
 interface Bridge {
   platform: string
+  importDropped(profileId: string, files: File[]): Promise<ImportReport>
   invoke<T>(channel: string, ...args: unknown[]): Promise<T>
   onSnapshot(cb: (s: AppSnapshot) => void): () => void
   onSettings(cb: (s: Settings) => void): () => void
@@ -36,6 +47,8 @@ interface Bridge {
   onSystemAudio(cb: (m: SystemAudioMessage) => void): () => void
   onScroll(cb: (dir: number) => void): () => void
   onPickerInit(cb: (m: PickerInit) => void): () => void
+  onDrill(cb: (busy: DrillBusy | null) => void): () => void
+  onLicense(cb: (v: LicenseView) => void): () => void
   sendAudio(m: unknown): void
   sendAudioCut(id: number, cut: boolean): void
   sendLevel(m: unknown): void
@@ -72,6 +85,7 @@ export interface InitialState {
   preview: OutgoingPreview
   resumable: ResumableSession | null
   version: string
+  license: LicenseView
 }
 
 export interface ProviderTestReport {
@@ -111,7 +125,16 @@ export const api = {
     dismiss: (id: string) => call<void>('km:session:dismiss', id),
     edit: (text: string) => call<void>('km:session:edit', text),
     next: () => call<void>('km:session:next'),
-    panic: () => call<void>('km:session:panic')
+    panic: () => call<void>('km:session:panic'),
+    /** A quick follow-up on an answer: shorter, simpler, the code in detail, an example. */
+    refine: (action: RefineAction, of?: RefineSource) => call<void>('km:session:refine', action, of),
+    setMode: (mode: DefenseMode) => call<Settings>('km:session:mode', mode),
+    /** PNG or JPEG bytes of an image the student pasted or attached; main checks them again. */
+    image: (bytes: Uint8Array) => call<void>('km:session:image', bytes),
+    /** The image on the clipboard, read by the main process. */
+    clipboardImage: () => call<void>('km:session:clipboardImage'),
+    recap: () => call<string>('km:session:recap'),
+    recapExport: () => call<string | null>('km:session:recapExport')
   },
   approveBudget: () => call<void>('km:budget:approve'),
   preview: () => call<OutgoingPreview>('km:preview'),
@@ -126,18 +149,31 @@ export const api = {
     submit: (png: string, task: ScreenTask, withCode: boolean, codeLang: string) => call<void>('km:screen:submit', png, task, withCode, codeLang),
     cancel: () => call<void>('km:screen:cancel')
   },
+  /** Saved subject workspaces (the profiles table). */
   profiles: {
-    list: () => call<Profile[]>('km:profiles:list'),
-    upsert: (p: Profile) => call<Profile>('km:profiles:upsert', p),
+    list: () => call<Workspace[]>('km:profiles:list'),
+    create: (name: string) => call<Workspace>('km:profiles:create', name),
+    rename: (id: string, name: string) => call<void>('km:profiles:rename', id, name),
+    activate: (id: string) => call<void>('km:profiles:activate', id),
+    update: (id: string, fields: Partial<Pick<Profile, 'style' | 'notes' | 'assignment'>>) => call<void>('km:profiles:update', id, fields),
+    setAssignment: (id: string, text: string) => call<void>('km:profiles:assignment', id, text),
     remove: (id: string) => call<void>('km:profiles:remove', id)
+  },
+  /** The pre-defense drill of the open workspace. generate() resolves to null when it was cancelled. */
+  drill: {
+    get: () => call<DrillView>('km:drill:get'),
+    generate: () => call<Drill | null>('km:drill:generate'),
+    cancel: () => call<void>('km:drill:cancel')
   },
   knowledge: {
     list: (profileId: string) => call<KnowledgeDoc[]>('km:knowledge:list', profileId),
-    import: (profileId: string, kind: KnowledgeDoc['kind']) =>
-      call<{ name: string; chunks: number; chars: number; warning?: string } | null>('km:knowledge:import', profileId, kind),
-    addText: (profileId: string, kind: KnowledgeDoc['kind'], name: string, text: string) =>
-      call<{ name: string; chunks: number }>('km:knowledge:addText', profileId, kind, name, text),
-    remove: (id: string) => call<void>('km:knowledge:remove', id)
+    import: (profileId: string) => call<ImportReport | null>('km:knowledge:import', profileId),
+    importFolder: (profileId: string) => call<ImportReport | null>('km:knowledge:importFolder', profileId),
+    importDropped: (profileId: string, files: File[]) => km.importDropped(profileId, files),
+    addText: (profileId: string, name: string, text: string) =>
+      call<{ name: string; chunks: number; chars: number }>('km:knowledge:addText', profileId, name, text),
+    remove: (id: string) => call<void>('km:knowledge:remove', id),
+    clear: (profileId: string) => call<number>('km:knowledge:clear', profileId)
   },
   history: {
     list: (q?: string) => call<SessionSummary[]>('km:history:list', q),
@@ -163,5 +199,37 @@ export const api = {
   diagnostics: () => call<DiagReport>('km:diagnostics'),
   diagReport: () => call<string>('km:diagnostics:report'),
   diagLog: () => call<{ at: number; kind: string; data: string }[]>('km:diagnostics:log'),
-  open: (url: string) => call<void>('km:open', url)
+  open: (url: string) => call<void>('km:open', url),
+  /** The Capri Academy sign-in: Telegram push approval and the signed session envelope stay in the main process. */
+  license: {
+    get: () => call<LicenseView>('km:license:get'),
+    login: (identifier: string | null) => call<LicenseView>('km:license:login', identifier),
+    openLink: () => call<void>('km:license:openLink'),
+    cancel: () => call<LicenseView>('km:license:cancel'),
+    refresh: () => call<LicenseView>('km:license:refresh'),
+    logout: () => call<LicenseView>('km:license:logout')
+  },
+  /** Capri CoPilot desk (Start test-drive vs Pro): the server decides, the main process holds the session. */
+  copilot: {
+    status: () => call<DeskReply>('km:copilot:status'),
+    projects: () => call<DeskReply>('km:copilot:projects'),
+    importWork: (id: string) => call<DeskReply>('km:copilot:import', id),
+    subjects: () => call<string[]>('km:copilot:subjects'),
+    sessionStart: (subject: string) => call<DeskReply>('km:copilot:sessionStart', subject),
+    ask: (a: { sessionId: string; question: string; mode: 'defense' | 'explain' | 'cue' }) => call<DeskReply>('km:copilot:ask', a),
+    questions: (sessionId: string) => call<DeskReply>('km:copilot:questions', sessionId),
+    sessionEnd: (sessionId: string) => call<DeskReply>('km:copilot:sessionEnd', sessionId),
+    pdf: (a: { title: string; items: DefenseQuestion[] }) => call<DeskReply>('km:copilot:pdf', a)
+  },
+  /** «💬 Студія Capri»: a separate view over this window; the page reports where it should sit. */
+  studio: {
+    show: (screen: StudioScreen, rect: StudioRect) => call<{ status: string; message?: string }>('km:studio:show', screen, rect),
+    bounds: (rect: StudioRect) => call<void>('km:studio:bounds', rect),
+    hide: () => call<void>('km:studio:hide')
+  },
+  academy: {
+    list: () => call<AcademyLibrary>('km:academy:list'),
+    sync: () => call<AcademySyncResult>('km:academy:sync'),
+    add: (profileId: string, itemId: string) => call<{ name: string; chunks: number; chars: number }>('km:academy:add', profileId, itemId)
+  }
 }

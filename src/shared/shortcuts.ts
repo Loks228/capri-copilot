@@ -9,6 +9,9 @@ export const SHORTCUT_LABEL: Record<ShortcutAction, string> = {
   scrollUp: tk('Прокрутить подсказки вверх'),
   scrollDown: tk('Прокрутить подсказки вниз'),
   expand: tk('Развернуть / подробный ответ'),
+  modeLab: tk('Режим: защита лабораторной'),
+  modeHomework: tk('Режим: домашняя / курсовая'),
+  modeModule: tk('Режим: модуль / экзамен'),
   panic: tk('Аварийная остановка всего')
 }
 

@@ -41,7 +41,7 @@ describe('vocabulary normalization (never invents a term)', () => {
   })
 
   it('never inserts a term that was not spoken', () => {
-    const plain = 'расскажи о себе и своём опыте'
+    const plain = 'расскажи о своей работе и о своём варианте'
     expect(applyVocabulary(plain, VOCAB)).toBe(plain)
   })
 

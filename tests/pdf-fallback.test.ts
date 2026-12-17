@@ -56,9 +56,9 @@ function bitmapFontPdf(): string {
 
 describe('PDF import without @napi-rs/canvas', () => {
   it('still extracts text, with no DOMMatrix at all', async () => {
-    expect(await extractText(join(__dirname, 'fixtures', 'cv.pdf'))).toContain('Senior Backend Engineer, PostgreSQL, Kafka')
-    expect(await extractText(await put('ru.pdf', makePdf({ pages: [['Опыт: 5 лет Python'], ['Образование: МГУ']] })))).toMatch(
-      /Опыт: 5 лет Python[\s\S]*Образование: МГУ/
+    expect(await extractText(join(__dirname, 'fixtures', 'lab-report.pdf'))).toContain('Lab 4: Quicksort, average case n log n')
+    expect(await extractText(await put('ru.pdf', makePdf({ pages: [['Лабораторная 4: Python'], ['Вывод: вариант 7']] })))).toMatch(
+      /Лабораторная 4: Python[\s\S]*Вывод: вариант 7/
     )
     expect(blocked).toContain('@napi-rs/canvas')
     expect((globalThis as { DOMMatrix?: unknown }).DOMMatrix).toBeUndefined()

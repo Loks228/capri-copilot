@@ -5,6 +5,9 @@ import { useSettingsFeed, useSnapshot } from '../lib/hooks'
 import { setLang, t, tk } from '@shared/i18n'
 import { pretty } from '../lib/keys'
 import { bulletLines, Markdown, MarkdownInline } from '../lib/md'
+import { ModeSwitch, RefinePills } from '../lib/defense'
+import { ENDONYM, ENDONYM_SHORT } from '@shared/endonyms'
+import { ANSWER_LANGS, REFINE_LABEL } from '@shared/modes'
 import { WaitingCard } from './WaitingCard'
 
 const COMPACT_MIN = 120
@@ -13,7 +16,7 @@ const COMPACT_MAX = 440
 const STATE_LABEL: Partial<Record<ConvState, string>> = {
   listening: tk('Слушаю…'),
   partial_transcript: tk('Слушаю…'),
-  question_candidate: tk('Возможный вопрос'),
+  question_pending: tk('Возможный вопрос'),
   question_confirmed: tk('Вопрос'),
   generating: tk('Генерирую…'),
   paused: tk('Пауза — захват остановлен'),
@@ -85,17 +88,23 @@ export function Overlay() {
   const a = snap?.answers ?? {}
   const say = a.say ?? a.screen
   const deep = a.deep
-  const codes = useMemo(() => [...codeBlocks(deep?.text ?? ''), ...codeBlocks(a.screen?.text ?? '')], [deep?.text, a.screen?.text])
+  const refine = a.refine
+  const codes = useMemo(
+    () => [...codeBlocks(deep?.text ?? ''), ...codeBlocks(a.screen?.text ?? ''), ...codeBlocks(refine?.text ?? '')],
+    [deep?.text, a.screen?.text, refine?.text]
+  )
 
   if (!snap || !settings) return null
   const expanded = settings.overlay.expanded
   const q = snap.activeQuestion
   const live = snap.partial.remote || snap.partial.user
-  const errorAns = [a.say, a.points, a.deep, a.screen].find((x) => x?.status === 'error' || x?.status === 'blocked')
+  const errorAns = [a.say, a.points, a.deep, a.screen, a.refine].find((x) => x?.status === 'error' || x?.status === 'blocked')
   const bullets = bulletLines(a.points?.text ?? '')
-  const points = bullets.slice(0, expanded ? 5 : 3)
+  // A refinement the student asked for takes the place of the points in the small overlay.
+  const points = refine && !expanded ? [] : bullets.slice(0, expanded ? 5 : 3)
+  const nextLang = ANSWER_LANGS[(ANSWER_LANGS.indexOf(settings.answerLang) + 1) % ANSWER_LANGS.length]
 
-  const candidate = <WaitingCard snap={snap} autoAnswer={settings.autoAnswer} answerKey={settings.shortcuts.answerNow} />
+  const waitingCard = <WaitingCard snap={snap} autoAnswer={settings.autoAnswer} answerKey={settings.shortcuts.answerNow} />
 
   const toggleExpand = async () => {
     await api.overlay.expand(!expanded)
@@ -103,7 +112,7 @@ export function Overlay() {
   }
 
   return (
-    <div className={`ov ${expanded ? 'expanded' : ''}`}>
+    <div className={`ov ${expanded ? 'expanded' : ''} ${settings.teleprompter ? 'teleprompter' : ''}`}>
       <header className="ov-head">
         <span className={`dot ${snap.listening ? (snap.state === 'generating' || snap.answerPending ? 'busy' : 'ok') : snap.sessionId ? 'warn' : ''}`} />
         <span className="ov-state">{snap.answerPending ? t('Дослушиваю вопрос…') : t(STATE_LABEL[snap.state] ?? (q ? tk('Вопрос') : tk('Слушаю…')))}</span>
@@ -153,7 +162,7 @@ export function Overlay() {
             </div>
           )}
 
-          {!q && candidate}
+          {!q && waitingCard}
 
           {tab === 'answer' || !expanded ? (
             <>
@@ -177,7 +186,23 @@ export function Overlay() {
               ) : q && (a.say?.status === 'streaming' || snap.state === 'generating') ? (
                 <div className="ov-say faint">…</div>
               ) : null}
-              {points.length > 0 && (
+              {say?.text && <RefinePills of={say.kind === 'screen' ? 'screen' : 'say'} answer={say} active={refine} compact={!expanded} />}
+              {refine && (
+                <div className="ov-refine">
+                  <div className="ov-refine-head">{refine.refine ? t(REFINE_LABEL[refine.refine.action]) : t('Уточнение')}</div>
+                  {refine.text ? <Markdown text={refine.text} streaming={refine.status === 'streaming'} /> : <span className="faint">…</span>}
+                </div>
+              )}
+              {points.length > 0 && settings.teleprompter && (
+                <div className="ov-spoken">
+                  {points.map((p, i) => (
+                    <p key={i}>
+                      <MarkdownInline text={p} streaming={a.points?.status === 'streaming' && i === bullets.length - 1} />
+                    </p>
+                  ))}
+                </div>
+              )}
+              {points.length > 0 && !settings.teleprompter && (
                 <ul className="ov-points">
                   {points.map((p, i) => (
                     <li key={i}>
@@ -203,8 +228,8 @@ export function Overlay() {
                 </div>
               )}
               {snap.notice && <div className="ov-note">{snap.notice}</div>}
-              {q && candidate}
-              {!q && !live && !snap.candidates.length && snap.sessionId && (
+              {q && waitingCard}
+              {!q && !live && !snap.pendingQuestions.length && snap.sessionId && (
                 <div className="faint ov-hint">
                   {t('Жду вопрос.')} <kbd>{pretty(settings.shortcuts.answerNow)}</kbd> {t('— ответить сразу.')}
                 </div>
@@ -236,7 +261,27 @@ export function Overlay() {
       </div>
 
       <footer className="ov-foot">
-        <span className="faint grow">{provenance(say ?? a.points)}</span>
+        <ModeSwitch value={settings.defenseMode} compact />
+        <button
+          className="ov-btn wide"
+          lang={settings.answerLang}
+          title={t('Язык ответа: {lang}', { lang: ENDONYM[settings.answerLang] })}
+          onClick={() => void api.patchSettings({ answerLang: nextLang })}
+        >
+          {ENDONYM_SHORT[settings.answerLang]}
+        </button>
+        <button
+          className="ov-btn"
+          aria-pressed={settings.teleprompter}
+          title={t('🗣 Живая речь / Суфлёр')}
+          onClick={() => void api.patchSettings({ teleprompter: !settings.teleprompter })}
+        >
+          🗣
+        </button>
+        <button className="ov-btn" title={t('Ответить по картинке из буфера обмена')} onClick={() => void api.session.clipboardImage()}>
+          📋
+        </button>
+        <span className="faint grow ov-prov">{provenance(refine ?? say ?? a.points)}</span>
         {snap.cost.unknownPriced > 0 && <span className="faint">{t('Цена неизвестна')}</span>}
       </footer>
     </div>

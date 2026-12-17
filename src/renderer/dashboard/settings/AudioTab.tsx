@@ -174,9 +174,9 @@ function MacPermissions() {
     <div className="banner warn small col" style={{ gap: 6 }}>
       {missing.includes('microphone') && <span>{t('Нет доступа к микрофону: ваша речь не распознаётся.')}</span>}
       {missing.includes('screen') && (
-        <span>{t('Нет доступа «Запись экрана и системного звука»: без него не слышен собеседник и не работают снимки экрана.')}</span>
+        <span>{t('Нет доступа «Запись экрана и системного звука»: без него не слышен преподаватель на онлайн-защите и не работают снимки экрана.')}</span>
       )}
-      <span>{t('Включите Copilot в списке и перезапустите приложение.')}</span>
+      <span>{t('Включите Capri CoPilot в списке и перезапустите приложение.')}</span>
       <div className="row">
         {missing.map((k) => (
           <PrivacyButton key={k} pane={k} />
@@ -217,7 +217,7 @@ function Probe({ source, deviceId }: { source: Source; deviceId: string | null }
     <div className="col" style={{ gap: 6 }}>
       <div className="row">
         <button className="btn sm" onClick={() => void run()} disabled={busy}>
-          {busy ? t('Слушаю 4 с…') : source === 'user' ? t('Слышит ли меня?') : t('Слышит ли собеседника?')}
+          {busy ? t('Слушаю 4 с…') : source === 'user' ? t('Слышит ли меня?') : t('Слышит ли преподавателя?')}
         </button>
         <div className="grow">
           <Meter value={level} />
@@ -280,7 +280,7 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
         <Toggle
           on={a.captureSystem}
           onChange={(v) => void ctx.patch({ audio: { captureSystem: v } })}
-          label={t('Звук собеседника')}
+          label={t('Звук преподавателя (звонок)')}
           hint={
             isMac
               ? t('Весь звук, который играет Mac. Нужен доступ «Запись экрана и системного звука».')
@@ -289,7 +289,7 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
         />
         {isMac ? (
           <>
-            <div className="small muted">{t('Если при проверке тишина, хотя звук играет, посмотрите, включён ли Copilot в этом списке.')}</div>
+            <div className="small muted">{t('Если при проверке тишина, хотя звук играет, посмотрите, включён ли Capri CoPilot в этом списке.')}</div>
             <div className="row">
               <PrivacyButton pane="screen" />
             </div>
@@ -297,7 +297,7 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
         ) : (
           <PlaybackDeviceSelect ctx={ctx} outputs={outputs} outputError={outputError} />
         )}
-        <div className="small muted">{t('Совет: наушники убирают эхо собеседника в микрофоне.')}</div>
+        <div className="small muted">{t('Совет: наушники убирают эхо звонка в микрофоне.')}</div>
         <Probe source="remote" deviceId={isMac ? null : a.systemDeviceId} />
       </div>
     </div>
@@ -317,7 +317,7 @@ function PlaybackDeviceSelect({ ctx, outputs, outputError }: { ctx: Ctx; outputs
   return (
     <>
       <label className="field">
-        <span>{t('Источник звука собеседника — устройство воспроизведения')}</span>
+        <span>{t('Источник звука преподавателя — устройство воспроизведения')}</span>
         <select className="input" value={a.systemDeviceId ?? ''} onChange={(e) => void ctx.patch({ audio: { systemDeviceId: e.target.value || null } })}>
           <option value="">{t('Автоматически — системный звук')}</option>
           {a.systemDeviceId && !outputs.some((m) => m.id === a.systemDeviceId) && (

@@ -14,10 +14,14 @@ const CYRILLIC = /[А-Яа-яЁёІіЇїЄєҐґ]/
 // language and must not change with the interface language. The i18n folder holds the dictionary itself.
 const NOT_UI = new Set([
   'src/main/context/prompt.ts',
+  // the open-source local-mode prompts (their language markers are prompt data)
+  'src/main/context/local-templates.ts',
   'src/main/context/retrieval.ts',
   'src/main/session/detector.ts',
   'src/main/session/coordinator.ts',
   'src/shared/shortcuts.ts',
+  // Language names in their own language, as a language picker shows them.
+  'src/shared/endonyms.ts',
   'src/shared/i18n/dict.ts',
   'src/shared/i18n/index.ts'
 ])
@@ -198,7 +202,7 @@ describe('default profile name', () => {
 
   it('leaves a renamed or another profile alone', () => {
     setLang('uk')
-    expect(profileName({ id: 'default', name: 'Яндекс — Senior' })).toBe('Яндекс — Senior')
+    expect(profileName({ id: 'default', name: 'ООП — лабораторна 3' })).toBe('ООП — лабораторна 3')
     expect(profileName({ id: 'a1b2', name: 'Main' })).toBe('Main')
   })
 })

@@ -6,12 +6,12 @@ import { t } from '@shared/i18n'
 import { pretty } from '../lib/keys'
 import type { Ctx } from './App'
 import { fmtDate, Status } from './ui'
+import { WorkspaceSwitcher } from './Workspaces'
 
 export function Home({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
   const [mode, setMode] = useState<SessionStartOptions['mode']>('practice')
   const [preview] = useAsync(() => api.preview(), [ctx.settings.roles])
   const [sessions] = useAsync(() => api.history.list(), [snap.sessionId])
-  const [profiles] = useAsync(() => api.profiles.list(), [])
   const st = snap.status
   const s = ctx.settings
   const noModel = !s.roles.quick_answer
@@ -23,13 +23,13 @@ export function Home({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
       {snap.notice && !snap.sessionId && <div className="banner warn">{snap.notice}</div>}
       <section className="hero card">
         <div className="col grow" style={{ gap: 12 }}>
-          <h1>{snap.sessionId ? t('Сессия идёт') : t('Готовы к разговору?')}</h1>
+          <h1>{snap.sessionId ? t('Сессия идёт') : t('Готовы к защите?')}</h1>
           <div className="row wrap" style={{ gap: 8 }}>
             {(
               [
-                ['practice', t('Тренировка')],
-                ['live', t('Интервью / звонок')],
-                ['meeting', t('Встреча (только транскрипт)')]
+                ['practice', t('Очно / репетиция')],
+                ['live', t('Онлайн-защита (звонок)')],
+                ['meeting', t('Лекция (только транскрипт)')]
               ] as const
             ).map(([m, label]) => (
               <button key={m} className={`chip ${mode === m ? 'accent' : ''}`} onClick={() => setMode(m)} disabled={!!snap.sessionId}>
@@ -39,10 +39,10 @@ export function Home({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
           </div>
           <div className="small muted">
             {mode === 'practice'
-              ? t('Вопросы можно читать вслух самому или вводить текстом — подсказки на ваш голос тоже.')
+              ? t('Вопросы слышны через микрофон — очная защита или репетиция; их можно и вводить текстом. Подсказки на любую речь.')
               : mode === 'live'
-                ? t('Подсказки только на речь собеседника (системный звук). Ваш голос — в транскрипт и контекст.')
-                : t('Без подсказок: транскрипт встречи и вопросы сохраняются локально.')}
+                ? t('Подсказки только на речь преподавателя из звонка (системный звук). Ваш голос — в транскрипт и контекст.')
+                : t('Без подсказок: транскрипт лекции или консультации и вопросы сохраняются локально.')}
           </div>
           <div className="row wrap" style={{ gap: 10, marginTop: 4 }}>
             {snap.sessionId ? (
@@ -70,20 +70,7 @@ export function Home({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
                 )}
               </>
             )}
-            <select
-              className="input"
-              style={{ width: 220 }}
-              value={s.activeProfileId}
-              onChange={(e) => void ctx.patch({ activeProfileId: e.target.value })}
-              disabled={!!snap.sessionId}
-              aria-label={t('Профиль')}
-            >
-              {(profiles ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <WorkspaceSwitcher ctx={ctx} snap={snap} style={{ width: 220 }} />
           </div>
           {(noModel || noAsr) && (
             <div className="banner warn small">
@@ -109,7 +96,7 @@ export function Home({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
         </div>
         <div className="hero-status col">
           <Status name={t('Микрофон')} st={st.mic} />
-          <Status name={t('Звук собеседника')} st={st.system} />
+          <Status name={t('Звук преподавателя (звонок)')} st={st.system} />
           <Status name={t('Распознавание')} st={st.asr} />
           <Status name={t('Модель ответов')} st={st.llm} />
           <Status name={t('Изображения')} st={st.vision} />

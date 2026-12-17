@@ -27,6 +27,15 @@ export class AnswerBoard {
     this.owners[kind] = answerId
   }
 
+  /** The slot is emptied and its owner dropped: a refinement of an answer that is being replaced means nothing any more. */
+  release(kind: AnswerKind): void {
+    delete this.owners[kind]
+    if (!this.items[kind]) return
+    const items = { ...this.items }
+    delete items[kind]
+    this.items = items
+  }
+
   apply(ev: AnswerEvent): boolean {
     if (!this.isActive(ev.questionId, ev.revision) || this.owners[ev.kind] !== ev.answerId) return false
     this.items = { ...this.items, [ev.kind]: ev }

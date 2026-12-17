@@ -1,6 +1,6 @@
 import { locale, t, UI_LANG_NAMES, UI_LANGS } from '@shared/i18n'
 import { useState, type ReactNode } from 'react'
-import type { ComponentStatus, UiLang } from '@shared/types'
+import type { ComponentStatus, ContextStats, UiLang } from '@shared/types'
 import { newIssueUrl } from '@shared/links'
 import { api } from '../lib/api'
 
@@ -110,4 +110,26 @@ export function ErrorText({ text }: { text: string | null }) {
 
 export function fmtDate(ms: number): string {
   return new Date(ms).toLocaleString(locale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+export function fmtTokens(n: number): string {
+  return n < 1000 ? String(n) : n < 10_000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`
+}
+
+/** Files and estimated tokens of the course against what one answer may carry. */
+export function ContextGauge({ stats, compact }: { stats: ContextStats; compact?: boolean }) {
+  const pct = stats.budgetTokens ? Math.min(100, Math.round((stats.tokens / stats.budgetTokens) * 100)) : 0
+  const label = t('Файлов: {files} · ~{tokens} токенов из {budget}', { files: stats.files, tokens: fmtTokens(stats.tokens), budget: fmtTokens(stats.budgetTokens) })
+  const fit = stats.fits ? t('в ответ идёт всё целиком') : t('не всё помещается: большие файлы идут фрагментами, подходящими к вопросу')
+  return (
+    <div className={`gauge col ${compact ? 'compact' : ''}`} title={compact ? `${label} — ${fit}` : undefined}>
+      <div className="row between small wrap">
+        <span>{label}</span>
+        {!compact && <span className={stats.fits ? 'faint' : 'warn-text'}>{fit}</span>}
+      </div>
+      <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}>
+        <i style={{ width: `${pct}%`, background: stats.fits ? 'var(--ok)' : 'var(--warn)' }} />
+      </div>
+    </div>
+  )
 }

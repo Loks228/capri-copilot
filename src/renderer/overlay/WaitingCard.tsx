@@ -5,9 +5,9 @@ import { pretty } from '../lib/keys'
 
 /** While an answer is on screen a new question waits below it instead of replacing it. */
 export function WaitingCard({ snap, autoAnswer, answerKey }: { snap: AppSnapshot; autoAnswer: boolean; answerKey: string }) {
-  const { candidates, waiting } = snap
+  const { pendingQuestions, waiting } = snap
   const turn = autoAnswer ? waiting[0] : waiting.at(-1)
-  const next = snap.activeQuestion ? (candidates.find((c) => c.questionId === turn) ?? candidates.findLast((c) => c.held)) : candidates.at(-1)
+  const next = snap.activeQuestion ? (pendingQuestions.find((c) => c.questionId === turn) ?? pendingQuestions.findLast((c) => c.held)) : pendingQuestions.at(-1)
   if (!next) return null
   const key = answerKey ? <kbd>{pretty(answerKey)}</kbd> : null
   // The key takes the last one, which need not be the one shown.

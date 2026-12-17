@@ -15,7 +15,7 @@ function scene(heard = HEARD.length) {
   let n = 0
   const c = new QuestionCoordinator('s', DEFAULT_COORDINATOR, () => `q${++n}`)
   HEARD.slice(0, heard).forEach((text, i) => c.onUtterance({ source: 'remote', text, startMs: i * 8000, endMs: i * 8000 + 2000 }, i > 0))
-  const snap: AppSnapshot = { ...emptySnapshot(), sessionId: 's', activeQuestion: c.active, candidates: c.candidates, waiting: c.waitingIds }
+  const snap: AppSnapshot = { ...emptySnapshot(), sessionId: 's', activeQuestion: c.active, pendingQuestions: c.pendingQuestions, waiting: c.waitingIds }
   return { c, snap }
 }
 const card = (snap: AppSnapshot, autoAnswer: boolean, answerKey = 'Control+Enter') =>

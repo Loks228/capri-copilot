@@ -28,18 +28,18 @@ describe('PDF import', () => {
       'multi.pdf',
       makePdf({
         pages: [
-          ['Senior Backend Engineer', 'Skills: Python, PostgreSQL, Kafka'],
-          ['Experience', 'Acme Corp, 2019-2024'],
-          ['Education']
+          ['Lab 4: Quicksort', 'Tools: Python, pytest, Git'],
+          ['Results', 'Group KN-21, 2025-2026'],
+          ['Conclusions']
         ]
       })
     )
     const text = await extractText(p)
     expect(text).toBe(
       [
-        page(1, 'Senior Backend Engineer\nSkills: Python, PostgreSQL, Kafka'),
-        page(2, 'Experience\nAcme Corp, 2019-2024'),
-        page(3, 'Education')
+        page(1, 'Lab 4: Quicksort\nTools: Python, pytest, Git'),
+        page(2, 'Results\nGroup KN-21, 2025-2026'),
+        page(3, 'Conclusions')
       ].join('\n\n')
     )
   })
@@ -47,11 +47,11 @@ describe('PDF import', () => {
   it('extracts Cyrillic text', async () => {
     const p = await put(
       'ru.pdf',
-      makePdf({ pages: [['Опыт: 5 лет Python, FastAPI', 'Образование: МГУ, факультет ВМК, 2015']] })
+      makePdf({ pages: [['Лабораторная 4: Python, pytest', 'Вывод: сложность n log n, вариант 7, 2026']] })
     )
     const text = await extractText(p)
-    expect(text).toContain('Опыт: 5 лет Python, FastAPI')
-    expect(text).toContain('Образование: МГУ, факультет ВМК, 2015')
+    expect(text).toContain('Лабораторная 4: Python, pytest')
+    expect(text).toContain('Вывод: сложность n log n, вариант 7, 2026')
   })
 
   it('refuses a PDF without text: a scan must not pass for an imported document', async () => {
@@ -62,12 +62,12 @@ describe('PDF import', () => {
   })
 
   it('imports the pages that have text and names the ones that do not', async () => {
-    const p = await put('partial.pdf', makePdf({ pages: [['Experience'], [], [], ['Education'], []] }))
+    const p = await put('partial.pdf', makePdf({ pages: [['Results'], [], [], ['Conclusions'], []] }))
     expect(await importDoc(p)).toEqual({
-      text: page(1, 'Experience') + '\n\n' + page(4, 'Education'),
+      text: page(1, 'Results') + '\n\n' + page(4, 'Conclusions'),
       warning: t('Страницы без текста пропущены: {list}. Если это сканы, распознайте их в программе с OCR.', { list: '2–3, 5' })
     })
-    expect(await importDoc(await put('full.pdf', makePdf({ pages: [['Experience']] })))).toEqual({ text: page(1, 'Experience') })
+    expect(await importDoc(await put('full.pdf', makePdf({ pages: [['Results']] })))).toEqual({ text: page(1, 'Results') })
   })
 
   it('rejects a corrupted file', async () => {

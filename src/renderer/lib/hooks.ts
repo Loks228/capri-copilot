@@ -2,14 +2,12 @@ import { useEffect, useState } from 'react'
 import type { AppSnapshot, AsrStatus, Settings } from '@shared/types'
 import { km } from './api'
 
-// The seed arrives asynchronously (km:getState), so I keep a later seed from clobbering a newer push.
+// The seed arrives asynchronously (km:getState); a push or a local set always wins over it, so a later seed never
+// clobbers a newer value.
 function useFeed<T>(initial: T | null, subscribe: (cb: (v: T) => void) => () => void): [T | null, (v: T) => void] {
-  const [v, setV] = useState(initial)
-  useEffect(() => {
-    if (initial) setV((cur) => cur ?? initial)
-  }, [initial])
+  const [v, setV] = useState<T | null>(null)
   useEffect(() => subscribe((x) => setV(x)), [subscribe])
-  return [v, setV]
+  return [v ?? initial, setV]
 }
 
 export const useSnapshot = (initial: AppSnapshot | null) => useFeed(initial, km.onSnapshot as never)[0] as AppSnapshot | null

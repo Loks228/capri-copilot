@@ -1,8 +1,8 @@
 {
-  "name": "copilot",
-  "productName": "Copilot",
-  "version": "0.3.2",
-  "description": "Local-first AI interview & meeting copilot (BYOK)",
+  "name": "capri-copilot",
+  "productName": "Capri CoPilot",
+  "version": "0.4.0",
+  "description": "Local-first AI study & oral-defense copilot for students (BYOK)",
   "main": "out/main/index.js",
   "private": true,
   "scripts": {
@@ -12,7 +12,9 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
+    "test:e2e": "electron-vite build --mode qa && playwright test",
     "dist": "electron-vite build && electron-builder --win nsis --publish never",
     "icon": "node scripts/make-icon.ts",
     "dist:dir": "electron-vite build && electron-builder --win dir --publish never",
@@ -27,6 +29,8 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -34,18 +38,22 @@
     "electron": "45.1.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
-  "author": "Copilot",
+  "author": "Capri CoPilot",
   "build": {
     "beforePack": "scripts/before-pack.cjs",
     "afterPack": "scripts/after-pack.cjs",
-    "appId": "app.copilot",
-    "productName": "Copilot",
+    "appId": "app.capri-copilot",
+    "productName": "Capri CoPilot",
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
@@ -73,7 +81,7 @@
       }
     ],
     "win": {
-      "executableName": "Copilot",
+      "executableName": "CapriCoPilot",
       "icon": "resources/icon.ico",
       "files": [
         "out/**",
@@ -119,24 +127,24 @@
         "node_modules/@napi-rs/**"
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Copilot recognizes your speech on this Mac to suggest answers.",
-        "NSScreenCaptureUsageDescription": "Copilot captures system audio to hear the other person, and takes a screenshot of the area you select when you ask it to.",
-        "NSAudioCaptureUsageDescription": "Copilot listens to system audio to recognize the other person's speech on this Mac."
+        "NSMicrophoneUsageDescription": "Capri CoPilot recognizes speech on this Mac to suggest answers for your defense.",
+        "NSScreenCaptureUsageDescription": "Capri CoPilot captures system audio to hear the professor in an online call, and takes a screenshot of the area you select when you ask it to.",
+        "NSAudioCaptureUsageDescription": "Capri CoPilot listens to system audio to recognize the professor's speech in an online call on this Mac."
       }
     },
     "dmg": {
-      "artifactName": "Copilot-${version}-${arch}.${ext}",
+      "artifactName": "Capri-CoPilot-${version}-${arch}.${ext}",
       "writeUpdateInfo": false
     },
     "nsis": {
       "include": "resources/installer.nsh",
-      "artifactName": "Copilot Setup ${version}.${ext}",
-      "uninstallDisplayName": "Copilot",
+      "artifactName": "Capri-CoPilot-Setup-${version}.${ext}",
+      "uninstallDisplayName": "Capri CoPilot",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Copilot",
+      "shortcutName": "Capri CoPilot",
       "deleteAppDataOnUninstall": false
     },
     "electronLanguages": [

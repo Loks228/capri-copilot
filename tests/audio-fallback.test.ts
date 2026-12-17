@@ -186,7 +186,7 @@ describe('a helper that does not start', () => {
     expect(last()).toEqual({
       source: 'remote',
       state: 'error',
-      k: 'звук собеседника недоступен: {why}, а весь звук Windows захватить не удалось: {msg}',
+      k: 'звук преподавателя недоступен: {why}, а весь звук Windows захватить не удалось: {msg}',
       v: { why: LOOPBACK_REASON.helper_missing, msg: 'NotReadableError' }
     })
     for (let i = 0; i < 10; i++) devicechange!()
@@ -204,7 +204,7 @@ describe('a helper that does not start', () => {
     await capture.start(opts)
     await settle(60_000)
     expect(getDisplayMedia).not.toHaveBeenCalled()
-    expect(statuses()).toEqual([{ source: 'remote', state: 'error', k: 'звук собеседника недоступен: {msg}', v: { msg } }])
+    expect(statuses()).toEqual([{ source: 'remote', state: 'error', k: 'звук преподавателя недоступен: {msg}', v: { msg } }])
   })
 })
 

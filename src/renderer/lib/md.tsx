@@ -83,7 +83,7 @@ export function Markdown({ text, streaming = false }: { text: string; streaming?
       blocks.push(<p key={key++}>{inline(para.join(' '))}</p>)
     }
   }
-  if (rest) blocks.push(<p key={key++} style={{ whiteSpace: 'pre-wrap' }}>{rest}</p>)
+  if (rest) blocks.push(<p key={key} style={{ whiteSpace: 'pre-wrap' }}>{rest}</p>)
   return <div className="md">{blocks}</div>
 }
 

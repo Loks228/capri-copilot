@@ -123,16 +123,16 @@
 
       ${if} $LANGUAGE == 1049
         StrCpy $1 "Папка занята"
-        StrCpy $2 "В папке $INSTDIR уже есть другие файлы (например, $copilotForeign).$\r$\n$\r$\nCopilot ставится в отдельную папку. Нажмите «Назад» и выберите пустую папку или папку с прежней версией Copilot."
+        StrCpy $2 "В папке $INSTDIR уже есть другие файлы (например, $copilotForeign).$\r$\n$\r$\nCopilot ставится в отдельную папку. Нажмите «Назад» и выберите пустую папку или папку с прежней версией Capri CoPilot."
       ${elseIf} $LANGUAGE == 1058
         StrCpy $1 "Папка зайнята"
-        StrCpy $2 "У папці $INSTDIR вже є інші файли (наприклад, $copilotForeign).$\r$\n$\r$\nCopilot встановлюється в окрему папку. Натисніть «Назад» і виберіть порожню папку або папку з попередньою версією Copilot."
+        StrCpy $2 "У папці $INSTDIR вже є інші файли (наприклад, $copilotForeign).$\r$\n$\r$\nCopilot встановлюється в окрему папку. Натисніть «Назад» і виберіть порожню папку або папку з попередньою версією Capri CoPilot."
       ${elseIf} $LANGUAGE == 2052
         StrCpy $1 "文件夹已被占用"
-        StrCpy $2 "文件夹 $INSTDIR 中已有其他文件（例如 $copilotForeign）。$\r$\n$\r$\nCopilot 需要安装到单独的文件夹。请返回上一步，选择空文件夹或旧版 Copilot 所在的文件夹。"
+        StrCpy $2 "文件夹 $INSTDIR 中已有其他文件（例如 $copilotForeign）。$\r$\n$\r$\nCopilot 需要安装到单独的文件夹。请返回上一步，选择空文件夹或旧版 Capri CoPilot 所在的文件夹。"
       ${else}
         StrCpy $1 "The folder is in use"
-        StrCpy $2 "The folder $INSTDIR already contains other files (for example, $copilotForeign).$\r$\n$\r$\nCopilot is installed into a folder of its own. Go back and choose an empty folder or the folder of an earlier Copilot."
+        StrCpy $2 "The folder $INSTDIR already contains other files (for example, $copilotForeign).$\r$\n$\r$\nCopilot is installed into a folder of its own. Go back and choose an empty folder or the folder of an earlier Capri CoPilot."
       ${endIf}
       !insertmacro MUI_HEADER_TEXT $1 ""
       nsDialogs::Create 1018

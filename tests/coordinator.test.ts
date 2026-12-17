@@ -12,7 +12,7 @@ describe('classify', () => {
   it.each([
     ['Explain idempotency in REST APIs', 'question'],
     ['Расскажите про ваш опыт с PostgreSQL', 'question'],
-    ['Розкажіть про ваш досвід з Kubernetes', 'question'],
+    ['Розкажіть про вашу роботу з Kubernetes', 'question'],
     ['Как работает сборщик мусора в Java', 'question'],
     ['Чи працювали ви з Kafka', 'question'],
     ['Есть ли у вас опыт с микросервисами', 'question'],
@@ -21,7 +21,7 @@ describe('classify', () => {
     ['А почему именно так?', 'follow_up'],
     ['Как дела?', 'small_talk'],
     ['Can you hear me?', 'small_talk'],
-    ['Мы сейчас используем микросервисную архитектуру в компании', 'statement']
+    ['Мы сейчас используем микросервисную архитектуру в проекте', 'statement']
   ])('%s → %s', (text, kind) => {
     expect(classify(text).kind).toBe(kind)
   })
@@ -99,37 +99,37 @@ describe('classify', () => {
   })
 
   it.each([
-    'Здравствуйте, расскажите о себе',
-    'Здравствуйте! Расскажите о себе.',
-    'Здравствуйте, Иван, расскажите о себе',
-    'здравствуйте расскажите о себе',
-    'Привет, чем ты занимаешься на работе?',
-    'Добрый день, какой у вас опыт?',
-    'Добрый день, ваш опыт с Docker?',
+    'Здравствуйте, расскажите о своей работе',
+    'Здравствуйте! Расскажите о своей работе.',
+    'Здравствуйте, Иван, расскажите о своей работе',
+    'здравствуйте расскажите о своей работе',
+    'Привет, что ты делал в этой лабораторной?',
+    'Добрый день, какой у вас вариант?',
+    'Добрый день, ваш вариант задания?',
     'Спасибо, а как работает индекс?',
     'Спасибо, как работает индекс',
     'Спасибо, Иван, расскажите об индексах',
     'Спасибо за ответ. Что такое мьютекс?',
     'Понятно, спасибо. А как вы тестируете API?',
     'Большое спасибо, сколько памяти нужно Redis?',
-    'Отлично, спасибо, опишите ваш последний проект',
-    'Расскажите о себе, спасибо',
+    'Отлично, спасибо, опишите вашу последнюю лабораторную',
+    'Расскажите о своей работе, спасибо',
     'Спасибо, у вас есть вопросы?',
     'Спасибо, можете рассказать про индексы',
-    'Hello, tell me about yourself',
-    'Hello John, tell me about yourself',
+    'Hello, tell me about your project',
+    'Hello John, tell me about your project',
     'Hi, what is a mutex?',
-    'Good morning, where do you work now?',
+    'Good morning, which data structure did you use?',
     'Thank you, how does an index work?',
     'Thanks, can you explain garbage collection?',
-    'Great, thank you. Describe your last project.',
-    'Nice to meet you, tell me about yourself',
+    'Great, thank you. Describe your last lab.',
+    'Nice to meet you, tell me about your project',
     'Thanks, do you have any questions?',
-    'Добрий день, розкажіть про себе',
-    'Вітаю, чим ви займаєтесь на роботі?',
+    'Добрий день, розкажіть про свою роботу',
+    'Вітаю, що ви робили в цій лабораторній?',
     'Дякую, а як працює індекс?',
     'Дякую, як працює індекс',
-    'Привіт, розкажи про свій досвід',
+    'Привіт, розкажи про свій звіт',
     'Дякую за відповідь. Що таке Redis?',
     'Дуже дякую, опишіть ваш останній проєкт',
     'Дякую, чи працювали ви з Kafka',
@@ -144,6 +144,8 @@ describe('classify', () => {
     'Здравствуйте, меня хорошо слышно?',
     'Привет, ты меня слышишь?',
     'Добрый день, вы готовы начать?',
+    'Добрый день, вы готовы к защите?',
+    'Здравствуйте, готовы отвечать?',
     'Добрый день, как ваши дела?',
     'Здравствуйте, как добрались?',
     'Здравствуйте, рад, что вы пришли',
@@ -176,6 +178,8 @@ describe('classify', () => {
     'Добрий день',
     'Добрий день, мене добре чути?',
     'Вітаю, ви готові почати?',
+    'Вітаю, ви готові до захисту?',
+    'Добрий день, готові відповідати?',
     'Привіт, як ваші справи?',
     'Дякую, що прийшли',
     'Дякую, все зрозуміло',
@@ -190,13 +194,13 @@ describe('classify', () => {
     expect(classify('Thanks, what about replication?').kind).toBe('follow_up')
     expect(classify('Дякую, а чому саме так?').kind).toBe('follow_up')
     expect(classify('Большое спасибо, зачем нужен Redis?')).toEqual(classify('Зачем нужен Redis?'))
-    expect(classify('Good morning, why did you leave your job?')).toEqual(classify('Why did you leave your job?'))
+    expect(classify('Good morning, why did you choose quicksort?')).toEqual(classify('Why did you choose quicksort?'))
     expect(classify('Спасибо, напишите функцию разворота списка').kind).toBe('coding_task')
     expect(classify('Привет, посмотрите на код на экране').kind).toBe('screen_reference')
   })
 
   it('a greeting in front of a longer question does not hide it, and of a longer courtesy does not make one', () => {
-    expect(classify('Здравствуйте, расскажите о себе и о вашем опыте работы с базами данных')).toEqual({ kind: 'question', confidence: 'high' })
+    expect(classify('Здравствуйте, расскажите о своей работе и о том, как вы работали с базой данных')).toEqual({ kind: 'question', confidence: 'high' })
     expect(classify('Спасибо, что уделили нам время и пришли сегодня к нам на встречу').kind).toBe('statement')
   })
 
@@ -236,43 +240,43 @@ describe('classify', () => {
   })
 
   it.each([
-    'Здравствуйте, как дела? Расскажите о себе',
-    'Здравствуйте! Как дела? Расскажите о себе.',
-    'Здравствуйте, Иван, как дела? Расскажите о себе',
-    'здравствуйте как дела расскажите о себе',
-    'Как дела? Расскажите о себе',
-    'Как у вас дела? Расскажите о себе',
-    'Как дела? Иван, расскажите о себе',
-    'Как дела, Иван? Расскажите о себе',
+    'Здравствуйте, как дела? Расскажите о своей работе',
+    'Здравствуйте! Как дела? Расскажите о своей работе.',
+    'Здравствуйте, Иван, как дела? Расскажите о своей работе',
+    'здравствуйте как дела расскажите о своей работе',
+    'Как дела? Расскажите о своей работе',
+    'Как у вас дела? Расскажите о своей работе',
+    'Как дела? Иван, расскажите о своей работе',
+    'Как дела, Иван? Расскажите о своей работе',
     'Как дела, опишите проект.',
     'Как вы, опишите проект.',
-    'Как дела? Рад вас видеть. Расскажите о себе',
+    'Как дела? Рад вас видеть. Расскажите о своей работе',
     'Привет, как дела? Меня слышно? Расскажите про индексы',
     'Привет, как дела, расскажите про индексы',
-    'Как дела, какой у вас опыт с Docker?',
-    'Здравствуйте, как дела? У вас есть опыт с Kafka?',
-    'Добрый день, как вы? Чем вы занимаетесь на работе?',
-    'Как вы, Иван? Расскажите о себе',
+    'Как дела, какой у вас вариант задания?',
+    'Здравствуйте, как дела? У вас есть тесты к этой функции?',
+    'Добрый день, как вы? Что вы делали в этой лабораторной?',
+    'Как вы, Иван? Расскажите о своей работе',
     'Как поживаете? Что такое мьютекс?',
-    'Добрый день, как добрались? Опишите ваш последний проект',
+    'Добрый день, как добрались? Опишите вашу последнюю лабораторную',
     'Здравствуйте, как у вас дела, как вы тестируете API?',
-    'Hello, how are you? Tell me about yourself',
-    'Hello, how are you, tell me about yourself',
-    'hello how are you tell me about yourself',
-    'How are you? Tell me about yourself',
+    'Hello, how are you? Tell me about your project',
+    'Hello, how are you, tell me about your project',
+    'hello how are you tell me about your project',
+    'How are you? Tell me about your project',
     'Hi John, how are you doing today? What is a mutex?',
-    'Hello, how are you? I am fine, thanks. Describe your last project',
+    'Hello, how are you? I am fine, thanks. Describe your last lab',
     'Hello, how is it going? Can you explain garbage collection?',
-    'How are things? Where do you work now?',
-    'Вітаю, як справи? Розкажіть про себе',
-    'Як справи? Розкажіть про себе',
-    'Як у вас справи? Розкажіть про ваш досвід',
-    'Добрий день, як ви? Чим ви займаєтесь на роботі?',
-    'Привіт, як справи, розкажи про свій досвід',
+    'How are things? Which data structure did you use?',
+    'Вітаю, як справи? Розкажіть про свою роботу',
+    'Як справи? Розкажіть про свою роботу',
+    'Як у вас справи? Розкажіть про ваш звіт',
+    'Добрий день, як ви? Що ви робили в цій лабораторній?',
+    'Привіт, як справи, розкажи про свій звіт',
     'Як справи? Чи працювали ви з Kafka'
   ])('a question behind a greeting that is one itself: %s', (text) => {
     expect(classify(text)).toEqual({ kind: 'question', confidence: 'high' })
-    expect(startsQuestion(text)).toBe(text !== 'Здравствуйте, как дела? У вас есть опыт с Kafka?')
+    expect(startsQuestion(text)).toBe(text !== 'Здравствуйте, как дела? У вас есть тесты к этой функции?')
   })
 
   it.each([
@@ -300,11 +304,11 @@ describe('classify', () => {
   it('what stands behind a greeting question is judged by itself', () => {
     expect(classify('Как дела? Напишите функцию разворота списка').kind).toBe('coding_task')
     expect(classify('Привет, как дела? Посмотрите на код на экране').kind).toBe('screen_reference')
-    expect(classify('Hello, how are you? Why did you leave your job?')).toEqual(classify('Why did you leave your job?'))
-    expect(classify('Здравствуйте, как дела? Расскажите о себе и о вашем опыте работы с базами данных')).toEqual({ kind: 'question', confidence: 'high' })
+    expect(classify('Hello, how are you? Why did you choose quicksort?')).toEqual(classify('Why did you choose quicksort?'))
+    expect(classify('Здравствуйте, как дела? Расскажите о своей работе и о том, как вы работали с базой данных')).toEqual({ kind: 'question', confidence: 'high' })
   })
 
-  it('question without question word or mark is only a low-confidence candidate', () => {
+  it('question without question word or mark is only a low-confidence pending question', () => {
     expect(classify('ваш опыт с докером?').confidence).toBe('high')
     expect(classify('ну а докер').kind).not.toBe('question')
   })
@@ -390,34 +394,34 @@ describe('QuestionCoordinator', () => {
     expect(c.onUtterance({ source: 'user', text: 'what is a mutex and when to use it', startMs: 200, endMs: 2100 }).type).toBe('ignore')
   })
 
-  it('ambiguous utterance becomes a candidate and answer-now confirms it', () => {
+  it('ambiguous utterance becomes a pending question and answer-now confirms it', () => {
     const c = coord()
     const d = c.onUtterance({ source: 'remote', text: 'опыт с докером', startMs: 0, endMs: 1000 })
-    expect(['candidate', 'ignore']).toContain(d.type)
+    expect(['pending', 'ignore']).toContain(d.type)
     const m = c.manual('hotkey')
     expect(m.type).toBe('new')
   })
 
-  it('answer-now takes the latest phrase, not an older candidate', () => {
+  it('answer-now takes the latest phrase, not an older pending question', () => {
     const c = coord()
     c.onUtterance({ source: 'remote', text: 'чем занимались', startMs: 0, endMs: 1000 })
-    expect(c.candidates).toHaveLength(1)
-    c.onUtterance({ source: 'remote', text: 'Мы сейчас используем микросервисную архитектуру в компании', startMs: 30_000, endMs: 32_000 })
+    expect(c.pendingQuestions).toHaveLength(1)
+    c.onUtterance({ source: 'remote', text: 'Мы сейчас используем микросервисную архитектуру в проекте', startMs: 30_000, endMs: 32_000 })
     const m = c.manual('hotkey')
-    expect(m.type === 'new' && m.question.text).toBe('Мы сейчас используем микросервисную архитектуру в компании')
+    expect(m.type === 'new' && m.question.text).toBe('Мы сейчас используем микросервисную архитектуру в проекте')
   })
 
   it('answer-now re-answers the active question instead of reviving what was said before it', () => {
     const c = coord()
     c.onUtterance({ source: 'remote', text: 'чем занимались', startMs: 0, endMs: 1000 })
-    c.onUtterance({ source: 'remote', text: 'Мы сейчас используем микросервисную архитектуру в компании', startMs: 2000, endMs: 4000 })
+    c.onUtterance({ source: 'remote', text: 'Мы сейчас используем микросервисную архитектуру в проекте', startMs: 2000, endMs: 4000 })
     c.onUtterance({ source: 'remote', text: 'Как работает сборщик мусора в Java?', startMs: 30_000, endMs: 32_000 })
     const m = c.manual('hotkey')
     expect(m.type === 'reanswer' && m.question.text).toBe('Как работает сборщик мусора в Java?')
   })
 
   it('answer-now picks up a statement in practice mode, but never my own speech in a call', () => {
-    const said = { source: 'user' as const, text: 'Мы сейчас используем микросервисную архитектуру в компании', startMs: 0, endMs: 2000 }
+    const said = { source: 'user' as const, text: 'Мы сейчас используем микросервисную архитектуру в проекте', startMs: 0, endMs: 2000 }
     const c = coord(true)
     c.onUtterance(said)
     const m = c.manual('hotkey')
@@ -465,7 +469,7 @@ describe('QuestionCoordinator', () => {
               const label = [state, source, text, gap].join(' ')
               if (state === 'open') expect(d.type === 'revise' && [d.tail, d.question.text], label).toEqual([true, `${Q} ${text}`])
               else {
-                expect(c.candidates, label).toMatchObject([{ text: `${Q} ${text}`, held: true }])
+                expect(c.pendingQuestions, label).toMatchObject([{ text: `${Q} ${text}`, held: true }])
                 expect(c.active, label).toMatchObject({ text: Q, revision: 1 })
                 const m = c.manual('hotkey')
                 expect(m.type === 'new' && m.question.text, label).toBe(`${Q} ${text}`)
@@ -477,9 +481,9 @@ describe('QuestionCoordinator', () => {
       for (const state of states) {
         const { c, hear } = cut(state, 'remote')
         hear('в базе', 0)
-        const before = [c.active?.text, ...c.candidates.map((x) => x.text)]
+        const before = [c.active?.text, ...c.pendingQuestions.map((x) => x.text)]
         hear('и ещё', 1500)
-        expect([c.active?.text, ...c.candidates.map((x) => x.text)], state).toEqual(before)
+        expect([c.active?.text, ...c.pendingQuestions.map((x) => x.text)], state).toEqual(before)
       }
     })
 
@@ -493,7 +497,7 @@ describe('QuestionCoordinator', () => {
         const { c, hear } = cut(state, 'user', false)
         expect(hear('в базе', 0).type, state).toBe('ignore')
         expect(hear('и в базе данных тоже', 0).type, state).toBe('ignore')
-        expect(c.candidates).toEqual([])
+        expect(c.pendingQuestions).toEqual([])
       }
       // The second press found nothing to cut.
       const { c, hear } = cut('open', 'remote')
@@ -510,13 +514,13 @@ describe('QuestionCoordinator', () => {
               const { c, hear } = cut(state, source)
               hear(text, 400, joins)
               expect(c.active, text).toMatchObject({ text: Q, revision: 1 })
-              expect(c.candidates, text).toMatchObject([{ text, held: true }])
+              expect(c.pendingQuestions, text).toMatchObject([{ text, held: true }])
             }
             for (const text of ['Спасибо', Q]) {
               const { c, hear } = cut(state, source)
               hear(text, 400, joins)
               expect(c.active, text).toMatchObject({ text: Q, revision: 1 })
-              expect(c.candidates, text).toEqual([])
+              expect(c.pendingQuestions, text).toEqual([])
             }
           }
     })
@@ -536,7 +540,7 @@ describe('QuestionCoordinator', () => {
     c.onUtterance({ source: 'remote', text: 'Как работает сборщик мусора?', startMs: 0, endMs: 2000 })
     c.manual('hotkey')
     c.phraseCut()
-    expect(c.onUtterance({ source: 'remote', text: 'в Java', startMs: 1900, endMs: 3000 }, false, 'none').type).toBe('candidate')
+    expect(c.onUtterance({ source: 'remote', text: 'в Java', startMs: 1900, endMs: 3000 }, false, 'none').type).toBe('pending')
     const m = c.manual('hotkey')
     expect(m.type === 'new' && m.question.text).toBe('Как работает сборщик мусора? в Java')
   })
@@ -588,7 +592,7 @@ describe('QuestionCoordinator', () => {
         for (const gap of near) {
           const { c, end } = asked('answered')
           c.onUtterance(u(tail, end + gap), true)
-          expect(c.candidates, `${tail} ${gap}`).toMatchObject([{ text: `${Q} ${tail}`, held: true }])
+          expect(c.pendingQuestions, `${tail} ${gap}`).toMatchObject([{ text: `${Q} ${tail}`, held: true }])
           expect(c.active).toMatchObject({ text: Q, revision: 1 })
         }
     })
@@ -607,10 +611,10 @@ describe('QuestionCoordinator', () => {
       for (const state of ['open', 'answered', 'waiting'] as const)
         for (const tail of tails) {
           const { c, end } = asked(state)
-          const before = [c.active?.text, ...c.candidates.map((x) => x.text)]
+          const before = [c.active?.text, ...c.pendingQuestions.map((x) => x.text)]
           expect(c.mayContinueWaiting('remote', end - 350, 'для')).toBe(false)
           expect(c.onUtterance(u(tail, end - 350), true).type, `${state} ${tail}`).toBe('ignore')
-          expect([c.active?.text, ...c.candidates.map((x) => x.text)]).toEqual(before)
+          expect([c.active?.text, ...c.pendingQuestions.map((x) => x.text)]).toEqual(before)
         }
     })
 
@@ -619,10 +623,10 @@ describe('QuestionCoordinator', () => {
         for (const tail of tails)
           for (const gap of [...near, 0, 400]) {
             const { c, end } = asked(state)
-            const before = [c.active?.text, ...c.candidates.map((x) => x.text)]
+            const before = [c.active?.text, ...c.pendingQuestions.map((x) => x.text)]
             expect(c.mayContinueWaiting('user', end + gap, 'для')).toBe(false)
             c.onUtterance(u(tail, end + gap, 'user'), true)
-            expect([c.active?.text, ...c.candidates.map((x) => x.text)], `${state} ${tail} ${gap}`).toEqual(before)
+            expect([c.active?.text, ...c.pendingQuestions.map((x) => x.text)], `${state} ${tail} ${gap}`).toEqual(before)
           }
     })
 
@@ -637,7 +641,7 @@ describe('QuestionCoordinator', () => {
   describe('while an answer is being read', () => {
     const GC = 'Как работает сборщик мусора в Java?'
     const THREADS = 'Чем отличается процесс от потока?'
-    const STATEMENT = 'Мы сейчас используем микросервисную архитектуру в компании'
+    const STATEMENT = 'Мы сейчас используем микросервисную архитектуру в проекте'
     const say = (text: string, startMs: number, endMs: number) => ({ source: 'remote' as const, text, startMs, endMs })
 
     function answered() {
@@ -651,7 +655,7 @@ describe('QuestionCoordinator', () => {
     it('speech after an answered question never rewrites it', () => {
       const c = answered()
       const d = c.onUtterance(say('А почему именно так?', 8000, 9000), true)
-      expect(d.type === 'candidate' && d.candidate).toMatchObject({ text: `${GC} → А почему именно так?`, held: true })
+      expect(d.type === 'pending' && d.pending).toMatchObject({ text: `${GC} → А почему именно так?`, held: true })
       expect(c.active).toMatchObject({ text: GC, revision: 1 })
     })
 
@@ -659,7 +663,7 @@ describe('QuestionCoordinator', () => {
       for (const half of ['и про поколения объектов в куче', 'или нет?']) {
         const c = answered()
         const d = c.onUtterance(say(half, 5400, 7000), true)
-        expect(d.type === 'candidate' && d.candidate).toMatchObject({ text: `${GC} ${half}`, kind: 'question', held: true })
+        expect(d.type === 'pending' && d.pending).toMatchObject({ text: `${GC} ${half}`, kind: 'question', held: true })
         expect(c.active).toMatchObject({ text: GC, revision: 1 })
         const m = c.manual('hotkey')
         expect(m.type === 'new' && m.question).toMatchObject({ text: `${GC} ${half}`, startMs: 0, endMs: 7000 })
@@ -671,8 +675,8 @@ describe('QuestionCoordinator', () => {
       const c = answered()
       c.onUtterance(say('и про поколения объектов в куче', 4000, 6000), true)
       c.onUtterance(say('и про паузы при полной сборке', 8000, 10_000), true)
-      expect(c.candidates.map((x) => x.text)).toEqual([`${GC} и про поколения объектов в куче и про паузы при полной сборке`])
-      c.dismissCandidate(c.candidates[0].questionId)
+      expect(c.pendingQuestions.map((x) => x.text)).toEqual([`${GC} и про поколения объектов в куче и про паузы при полной сборке`])
+      c.dismissPending(c.pendingQuestions[0].questionId)
       expect(c.manual('hotkey').type).toBe('reanswer')
     })
 
@@ -688,11 +692,11 @@ describe('QuestionCoordinator', () => {
       for (const [name, u] of cases) {
         const c = answered()
         c.onUtterance(u, true)
-        expect(c.candidates, name).toEqual([])
+        expect(c.pendingQuestions, name).toEqual([])
       }
       const own = answered()
       own.onUtterance(say(THREADS, 2500, 4000), true)
-      expect(own.candidates.map((x) => x.text)).toEqual([THREADS])
+      expect(own.pendingQuestions.map((x) => x.text)).toEqual([THREADS])
     })
 
     it('in practice mode reading the answer aloud is not a second half', () => {
@@ -706,7 +710,7 @@ describe('QuestionCoordinator', () => {
       const c = answered()
       c.phraseCut()
       c.onUtterance(say('и про поколения объектов в куче', 1900, 4000), true)
-      expect(c.candidates.map((x) => x.text)).toEqual([`${GC} и про поколения объектов в куче`])
+      expect(c.pendingQuestions.map((x) => x.text)).toEqual([`${GC} и про поколения объектов в куче`])
     })
 
     it('a follow-up after the reading time opens a new question that keeps the context', () => {
@@ -721,13 +725,13 @@ describe('QuestionCoordinator', () => {
       expect(c.onUtterance(say('Какие бывают поколения?', 2500, 4000), true).type).toBe('revise')
     })
 
-    it('a new question waits as a candidate and the answer key takes it', () => {
+    it('a new question waits as a pending question and the answer key takes it', () => {
       const c = answered()
-      expect(c.onUtterance(say(THREADS, 10_000, 12_000), true).type).toBe('candidate')
+      expect(c.onUtterance(say(THREADS, 10_000, 12_000), true).type).toBe('pending')
       expect(c.active?.text).toBe(GC)
       const m = c.manual('hotkey')
       expect(m.type === 'new' && m.question.text).toBe(THREADS)
-      expect(c.candidates).toHaveLength(0)
+      expect(c.pendingQuestions).toHaveLength(0)
       expect(c.manual('hotkey').type).toBe('reanswer')
     })
 
@@ -737,7 +741,7 @@ describe('QuestionCoordinator', () => {
       c.onUtterance(say('И какие бывают планировщики задач.', 13_000, 15_000), true)
       c.onUtterance(say('А почему так?', 25_000, 26_000), true)
       const text = `${THREADS} И какие бывают планировщики задач. → А почему так?`
-      expect(c.candidates.map((x) => x.text)).toEqual([text])
+      expect(c.pendingQuestions.map((x) => x.text)).toEqual([text])
       expect(c.onUtterance(say(text, 30_000, 33_000), true).type).toBe('duplicate')
       const m = c.manual('hotkey')
       expect(m.type === 'new' && m.question).toMatchObject({ text, startMs: 10_000, endMs: 26_000 })
@@ -769,25 +773,25 @@ describe('QuestionCoordinator', () => {
       ]
       qs.slice(0, 3).forEach((q, i) => c.onUtterance(say(q, 10_000 * (i + 1), 10_000 * (i + 1) + 2000), true))
       expect(c.waiting?.text).toBe(qs[0])
-      c.confirmCandidate(c.waiting!.questionId, 'auto')
+      c.confirmPending(c.waiting!.questionId, 'auto')
       expect(c.waiting?.text).toBe(qs[1])
-      expect(c.candidates.map((x) => x.text)).toEqual(qs.slice(1, 3))
+      expect(c.pendingQuestions.map((x) => x.text)).toEqual(qs.slice(1, 3))
       // No room: a possible question goes first, then the oldest of those that wait.
       c.onUtterance(say('а докер?', 50_000, 51_000), true)
       c.onUtterance(say(qs[3], 60_000, 62_000), true)
       c.onUtterance(say(qs[4], 70_000, 72_000), true)
-      expect(c.candidates.map((x) => x.text)).toEqual(qs.slice(2))
-      expect(c.candidates.every((x) => x.held)).toBe(true)
+      expect(c.pendingQuestions.map((x) => x.text)).toEqual(qs.slice(2))
+      expect(c.pendingQuestions.every((x) => x.held)).toBe(true)
       const m = c.manual('hotkey')
       expect(m.type === 'new' && m.question.text).toBe(qs[4])
-      expect(c.candidates).toHaveLength(0)
+      expect(c.pendingQuestions).toHaveLength(0)
     })
 
     it('a possible question does not push out one that waits', () => {
       const c = answered()
       c.onUtterance(say(THREADS, 10_000, 12_000), true)
       for (const [i, text] of ['а докер?', 'а кубер?', 'редис?', 'кафка?'].entries()) c.onUtterance(say(text, 20_000 + i * 10_000, 21_000 + i * 10_000), true)
-      expect(c.candidates).toHaveLength(3)
+      expect(c.pendingQuestions).toHaveLength(3)
       expect(c.waiting?.text).toBe(THREADS)
     })
 
@@ -802,7 +806,7 @@ describe('QuestionCoordinator', () => {
     it('a dismissed question stays dismissed for the answer key', () => {
       const c = answered()
       c.onUtterance(say(THREADS, 10_000, 12_000), true)
-      c.dismissCandidate(c.candidates[0].questionId)
+      c.dismissPending(c.pendingQuestions[0].questionId)
       const m = c.manual('hotkey')
       expect(m.type === 'reanswer' && m.question.text).toBe(GC)
     })
@@ -811,9 +815,9 @@ describe('QuestionCoordinator', () => {
       const c = answered()
       c.onUtterance(say(THREADS, 10_000, 12_000), true)
       c.onUtterance(say('Что такое индекс в базе данных?', 20_000, 22_000), true)
-      c.confirmCandidate(c.candidates[0].questionId)
+      c.confirmPending(c.pendingQuestions[0].questionId)
       expect(c.active?.text).toBe(THREADS)
-      expect(c.candidates.map((x) => x.text)).toEqual(['Что такое индекс в базе данных?'])
+      expect(c.pendingQuestions.map((x) => x.text)).toEqual(['Что такое индекс в базе данных?'])
     })
 
     it('only speech of the same person may continue a waiting question', () => {
@@ -822,7 +826,7 @@ describe('QuestionCoordinator', () => {
       expect(c.waiting?.text).toBe('Чем отличается процесс от потока?')
       expect(c.mayContinueWaiting('remote', 3000, 'и')).toBe(true)
       expect(c.mayContinueWaiting('user', 3000, 'и')).toBe(false)
-      c.dismissCandidate(c.waiting!.questionId)
+      c.dismissPending(c.waiting!.questionId)
       expect(c.waiting).toBeNull()
       expect(c.mayContinueWaiting('remote', 3000, 'и')).toBe(false)
     })
@@ -835,11 +839,11 @@ describe('QuestionCoordinator', () => {
       let at = 12_500
       for (let i = 0; i < 240; i++, at += 5000) {
         c.onUtterance(say(i % 60 === 59 ? `Каким образом настроен ${'лмнопрстуф'[Math.floor(i / 60)].repeat(6)} в проекте?` : phrase(i), at, at + 4500), true)
-        texts.push(...c.candidates.map((x) => x.text))
+        texts.push(...c.pendingQuestions.map((x) => x.text))
       }
       expect(Math.max(...texts.map((x) => x.length))).toBeLessThanOrEqual(DEFAULT_COORDINATOR.maxChars)
-      expect(c.candidates).toHaveLength(3)
-      for (const [i, x] of c.candidates.entries()) expect(x.text.startsWith(`Каким образом настроен ${'мно'[i].repeat(6)} в проекте?`)).toBe(true)
+      expect(c.pendingQuestions).toHaveLength(3)
+      for (const [i, x] of c.pendingQuestions.entries()) expect(x.text.startsWith(`Каким образом настроен ${'мно'[i].repeat(6)} в проекте?`)).toBe(true)
       const m = c.manual('hotkey')
       expect(m.type === 'new' && m.question.text.length).toBeLessThanOrEqual(1200)
     })
@@ -855,7 +859,7 @@ describe('QuestionCoordinator', () => {
       old.onUtterance(say(THREADS, 10_000, 60_000), true)
       expect(old.mayContinueWaiting('remote', 61_000, 'и')).toBe(true)
       expect(old.onUtterance(say('и какие бывают планировщики задач', 61_000, 70_001), true).type).toBe('ignore')
-      expect(old.onUtterance(say('и какие бывают планировщики задач', 61_000, 70_000), true).type).toBe('candidate')
+      expect(old.onUtterance(say('и какие бывают планировщики задач', 61_000, 70_000), true).type).toBe('pending')
       expect(old.mayContinueWaiting('remote', 71_000, 'и')).toBe(false)
     })
 
@@ -869,12 +873,12 @@ describe('QuestionCoordinator', () => {
       expect(why.type === 'new' && why.question.text).toBe('А почему именно так?')
     })
 
-    it('a new question drops candidates heard before it', () => {
+    it('a new question drops pendingQuestions heard before it', () => {
       const c = coord()
       c.onUtterance(say('чем занимались', 0, 1000))
-      expect(c.candidates).toHaveLength(1)
+      expect(c.pendingQuestions).toHaveLength(1)
       c.onUtterance(say(GC, 20_000, 22_000))
-      expect(c.candidates).toHaveLength(0)
+      expect(c.pendingQuestions).toHaveLength(0)
     })
   })
 
@@ -922,7 +926,8 @@ describe('AnswerBoard × coordinator: 1000 synthetic turn transitions', () => {
         continue
       }
       if (dec.type === 'new' || dec.type === 'revise') {
-        dec.type === 'new' ? newQs++ : revisions++
+        if (dec.type === 'new') newQs++
+        else revisions++
         board.setActive(dec.question.questionId, dec.question.revision)
         const ev: AnswerEvent = {
           sessionId: 's',

@@ -4,8 +4,8 @@ import type { ChatRequest, ModelInfo, StreamChunk } from '@shared/types'
 import type { AdapterDeps, ProviderAdapter } from './adapter'
 import { appError, fromHttp, ProviderError } from './errors'
 
-// Models that accept the server-side refusal fallback (`fallbacks: "default"`).
-const FALLBACK_MODELS = /^claude-(fable-5-1|opus-5-5|opus-5|sonnet-5-5)$/
+// Models that accept the server-side refusal fallback (`fallbacks: "default"`). Haiku 5.5 has none.
+const FALLBACK_MODELS = /^claude-(fable-5-2|fable-5-1|opus-5-5|opus-5|sonnet-5-5)$/
 // Effort is rejected by Haiku 4.5 / Sonnet 4.5 and older; those simply run without it.
 const NO_EFFORT = /claude-(3|haiku-4-5|sonnet-4-5|opus-4-1|opus-4-0|sonnet-4-0)/
 
@@ -53,7 +53,14 @@ export class AnthropicAdapter implements ProviderAdapter {
             ]
           : m.content
       }))
-    const params: Record<string, unknown> = { model: req.model, max_tokens: req.maxTokens, system, messages }
+    // The system prompt holds the rules, the assignment and the whole study files: the same for every question of a
+    // course, so I mark it for prompt caching. Below the model's minimum cacheable length the mark is simply ignored.
+    const params: Record<string, unknown> = {
+      model: req.model,
+      max_tokens: req.maxTokens,
+      system: system ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : undefined,
+      messages
+    }
     // Quick answers are latency-critical, so I keep thinking short with low effort on models where it can't be disabled.
     if (!NO_EFFORT.test(req.model)) params.output_config = { effort: req.maxTokens <= 400 ? 'low' : 'medium' }
     if (FALLBACK_MODELS.test(req.model)) {

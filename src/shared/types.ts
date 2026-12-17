@@ -34,7 +34,7 @@ export type ConvState =
   | 'idle'
   | 'listening'
   | 'partial_transcript'
-  | 'question_candidate'
+  | 'question_pending'
   | 'question_confirmed'
   | 'generating'
   | 'answer_ready'
@@ -44,7 +44,7 @@ export type ConvState =
   | 'error'
 
 export type QuestionTrigger = 'auto' | 'manual' | 'hotkey' | 'typed'
-export type QuestionStatus = 'candidate' | 'confirmed' | 'superseded' | 'answered' | 'dismissed'
+export type QuestionStatus = 'pending' | 'confirmed' | 'superseded' | 'answered' | 'dismissed'
 
 export interface QuestionEvent {
   sessionId: string
@@ -60,8 +60,13 @@ export interface QuestionEvent {
   trigger: QuestionTrigger
 }
 
-export type AnswerKind = 'say' | 'points' | 'deep' | 'screen'
-export type ScreenTask = 'explain' | 'approach' | 'review'
+/** refine: a quick follow-up on the answer shown (shorter, simpler, the code in detail, an example). */
+export type AnswerKind = 'say' | 'points' | 'deep' | 'screen' | 'refine'
+export type RefineAction = 'shorter' | 'simpler' | 'code' | 'example'
+/** The answers a refinement can start from; say stands for the main answer together with its points. */
+export type RefineSource = 'say' | 'deep' | 'screen' | 'refine'
+/** solve: answer what an image shows in the active defense mode (pasted, attached or a screen region). */
+export type ScreenTask = 'solve' | 'explain' | 'approach' | 'review'
 export type AnswerStatus = 'streaming' | 'done' | 'cancelled' | 'error' | 'stale' | 'blocked'
 
 export interface Usage {
@@ -86,6 +91,8 @@ export interface AnswerEvent {
   usage: Usage | null
   usageCostUsd: number | null
   error: AppError | null
+  /** Only on kind 'refine': which quick action made it and from which answer. */
+  refine?: { action: RefineAction; of: RefineSource }
 }
 
 export type ErrorCode =
@@ -103,6 +110,7 @@ export type ErrorCode =
   | 'unsupported'
   | 'asr_unavailable'
   | 'device_unavailable'
+  | 'license_required'
   | 'unknown'
 
 export interface AppError {
@@ -169,28 +177,113 @@ export interface ModelPrice {
   outputPerMTok: number
 }
 
-export type ProfilePreset = 'hr' | 'backend' | 'frontend' | 'devops' | 'qa' | 'system_design' | 'coding' | 'meeting'
-export type AnswerStyle = 'short' | 'natural' | 'academic' | 'english_b2'
+/** How answers are shaped: 🔬 lab defense, 📝 homework / coursework, 🎓 oral module / exam. */
+export type DefenseMode = 'lab' | 'homework' | 'module'
+export type AnswerStyle = 'short' | 'natural' | 'academic' | 'simple'
 
+/**
+ * A subject (course): the study context of a defense. Its materials, assignment text and notes go into every answer.
+ * The name «profile» stays in code and storage; the interface calls it a subject workspace.
+ */
 export interface Profile {
   id: string
   name: string
-  preset: ProfilePreset
   style: AnswerStyle
+  /** Task / lab assignment / module questions, typed or pasted by the student. */
+  assignment: string
   notes: string
 }
+
+/**
+ * A saved subject workspace («ООП Лаба 4», «Вишмат Модуль»): a profile with its materials, plus the defense mode and
+ * answer language it was last used with. Switching to it brings all of them back.
+ */
+export interface Workspace extends Profile {
+  defenseMode: DefenseMode
+  answerLang: Lang
+  /** How many materials it holds. */
+  files: number
+}
+
+/** Pre-defense drill: the questions a professor is most likely to ask, from basic ones to tricky edge cases. */
+export type DrillLevel = 'basic' | 'deeper' | 'tricky'
+
+export interface DrillItem {
+  level: DrillLevel
+  /** The professor's question. */
+  question: string
+  /** What the student can say: short spoken sentences, key terms in **bold**. */
+  answer: string
+  /** file:line in the materials the question is about, or ''. */
+  source: string
+}
+
+/** The last drill of a workspace, kept until the next one replaces it. */
+export interface Drill {
+  profileId: string
+  createdAt: number
+  mode: DefenseMode
+  lang: Lang
+  model: string
+  items: DrillItem[]
+}
+
+/** The drill being made right now; there is at most one at a time. */
+export interface DrillBusy {
+  profileId: string
+  startedAt: number
+}
+
+/** What the drill page shows for the open workspace. */
+export interface DrillView {
+  drill: Drill | null
+  /** The files, assignment, notes, mode or language changed after the drill was made. */
+  stale: boolean
+  /** No files, assignment or notes: there is nothing to make questions from. */
+  empty: boolean
+  busy: DrillBusy | null
+}
+
+export type MaterialKind = 'code' | 'doc'
 
 export interface KnowledgeDoc {
   id: string
   profileId: string
+  /** Relative path inside an imported folder, or the file name: the model sees it, so it never holds an absolute path. */
   name: string
-  kind: 'cv' | 'jd' | 'notes'
+  kind: MaterialKind
+  /** Language of a code file (python, cpp, …) or the format of a document (pdf, docx, md, txt, text). */
+  lang: string
+  chars: number
+  lines: number
+  /** Estimated tokens of the text; the context budget is counted in these. */
+  tokens: number
   chunks: number
   createdAt: number
 }
 
+export interface ContextStats {
+  files: number
+  codeFiles: number
+  docFiles: number
+  /** Estimated tokens of all materials plus the assignment and notes. */
+  tokens: number
+  budgetTokens: number
+  /** Everything reaches the model whole; otherwise the biggest files go in as excerpts that match the question. */
+  fits: boolean
+}
+
+export interface ImportReport {
+  added: { name: string; kind: MaterialKind; tokens: number }[]
+  skipped: { name: string; reason: string }[]
+  warnings: string[]
+  /** A folder had more study files than the limits allow; only the first ones were imported. */
+  truncated: boolean
+}
+
 export type ShortcutResult = { ok: true } | { ok: false; reason: 'invalid' | 'busy' | 'duplicate'; other?: ShortcutAction }
-export type ShortcutAction = 'toggleOverlay' | 'toggleListen' | 'answerNow' | 'snapRegion' | 'scrollUp' | 'scrollDown' | 'expand' | 'panic'
+export type ShortcutAction =
+  'toggleOverlay' | 'toggleListen' | 'answerNow' | 'snapRegion' | 'scrollUp' | 'scrollDown' | 'expand' | 'modeLab' | 'modeHomework' | 'modeModule' | 'panic'
 
 export interface OverlaySettings {
   bounds: { x: number; y: number; width: number; height: number } | null
@@ -213,12 +306,23 @@ export interface Consent {
   acceptedAt: number | null
 }
 
+/** 'cloud' = Capri Cloud (Telegram sign-in, server prompts and pool); 'local' = offline/BYOK, never talks to Capri servers. */
+export type AppMode = 'cloud' | 'local'
+
 export interface Settings {
   onboarded: boolean
+  /** null until the student picks one of the two entry buttons. */
+  appMode: AppMode | null
   uiLang: UiLang
-  answerLang: 'auto' | Lang
+  /** Answers are always written in this language, whatever language the question was asked in. */
+  answerLang: Lang
+  defenseMode: DefenseMode
+  /** Tokens of course materials one answer may carry; the rest goes in as ranked excerpts. */
+  contextBudget: number
   offline: boolean
   autoAnswer: boolean
+  /** «Live speech / teleprompter»: answers written as speech to read aloud (short paragraphs, key terms in bold) in large type. */
+  teleprompter: boolean
   asr: { backend: 'cpu' | 'cuda'; model: string; language: 'auto' | Lang; vocabulary: string[]; threads: number }
   audio: { micDeviceId: string | null; systemDeviceId: string | null; captureMic: boolean; captureSystem: boolean; endOfSpeech: EndOfSpeech }
   contextWindowMin: number
@@ -265,7 +369,7 @@ export interface ActiveQuestion {
   trigger: QuestionTrigger
 }
 
-export interface Candidate {
+export interface PendingQuestion {
   questionId: string
   text: string
   kind: UtteranceKind
@@ -288,8 +392,8 @@ export interface AppSnapshot {
   state: ConvState
   listening: boolean
   activeQuestion: ActiveQuestion | null
-  candidates: Candidate[]
-  /** Candidates held while an answer is read, in the order auto-answer takes them; the answer key takes the last one. */
+  pendingQuestions: PendingQuestion[]
+  /** Pending questions held while an answer is read, in the order auto-answer takes them; the answer key takes the last one. */
   waiting: string[]
   answers: Partial<Record<AnswerKind, AnswerEvent>>
   recentQuestions: { questionId: string; text: string }[]
@@ -302,6 +406,29 @@ export interface AppSnapshot {
   /** Answer-now was pressed and waits for the phrase being spoken. */
   answerPending: boolean
   notice: string | null
+  /** The active course and the size of its study context. */
+  course: { id: string; name: string }
+  context: ContextStats
+  /** Questions answered in this session (the last ones, answers shortened); the full recap comes from km:session:recap. */
+  log: LogEntry[]
+}
+
+export interface LogEntry {
+  questionId: string
+  at: number
+  mode: DefenseMode
+  question: string
+  answer: string
+}
+
+/** One answered question of a session with everything that was answered to it; the recap is built from these. */
+export interface RecapItem {
+  questionId: string
+  at: number
+  mode: DefenseMode
+  question: string
+  answers: Partial<Record<Exclude<AnswerKind, 'refine'>, string>>
+  refinements: { action: RefineAction; text: string }[]
 }
 
 export interface DiagCheck {

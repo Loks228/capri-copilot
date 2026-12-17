@@ -25,11 +25,11 @@ function inside(dir: string, parent: string): boolean {
 }
 
 /**
- * The data folder of a QA build: never the one of the Copilot installed beside it. Null when a scenario started it with
+ * The data folder of a QA build: never the one of the Capri CoPilot installed beside it. Null when a scenario started it with
  * a home folder of its own: there it behaves like a release, and the scenario finds its data where a release keeps it.
  */
 export function qaDataDir(s: QaStart): string | null {
   if (s.switched) return resolve(s.switched)
   if (real(s.home) !== real(s.ownHome) && inside(s.appData, s.home)) return null
-  return join(s.appData, 'copilot-qa')
+  return join(s.appData, 'capri-copilot-qa')
 }

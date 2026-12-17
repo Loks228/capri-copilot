@@ -340,4 +340,287 @@
     border-left: 0;
     padding-left: 0;
   }
+  /* One column: the transcript and the answer stack, so they must keep their own height and the page scrolls.
+     Squeezed into the window height, the transcript's input row slid under the answer card and could not be clicked. */
+  .live-grid {
+    flex: none;
+  }
+  .tr-list {
+    min-height: 120px;
+  }
+  .answer {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* Study context */
+.assignment {
+  min-height: 150px;
+  resize: vertical;
+  line-height: 1.45;
+}
+.dropzone {
+  border-style: dashed;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.dropzone.over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.doc-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  direction: rtl;
+  text-align: left;
+}
+.gauge {
+  gap: 6px;
+}
+.gauge.compact {
+  gap: 3px;
+  min-width: 180px;
+}
+.warn-text {
+  color: var(--warn);
+}
+
+/* Live view: defense mode, answer language, images, the course and the Q&A log. */
+.defense-bar {
+  gap: 10px;
+  align-items: center;
+}
+.course-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+}
+.course-chip .gauge {
+  min-width: 120px;
+}
+.refine-card {
+  border-left: 3px solid var(--accent);
+  padding: 6px 0 2px 12px;
+  margin: 6px 0;
+}
+.qa-log ol {
+  margin: 0;
+  padding-left: 22px;
+  gap: 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+.qa-log .qa-q {
+  font-weight: 600;
+}
+
+/* Saved subject workspaces */
+.ws-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ws-row {
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  border-left: 3px solid transparent;
+}
+.ws-row.on {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.ws-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 120px;
+}
+.ws-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+.ws-current {
+  font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 50vw;
+}
+
+/* Pre-defense drill: one folded card per question; the colour of the left edge is its level. */
+.drill-intro {
+  margin: 0;
+  max-width: 80ch;
+  line-height: 1.5;
+}
+.drill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.drill-item details {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--faint);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.drill-item.basic details {
+  border-left-color: var(--ok);
+}
+.drill-item.deeper details {
+  border-left-color: var(--accent);
+}
+.drill-item.tricky details {
+  border-left-color: var(--err);
+}
+.drill-item summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.drill-item summary::-webkit-details-marker {
+  display: none;
+}
+.drill-item summary::before {
+  content: '▸';
+  flex: none;
+  width: 0.8em;
+  color: var(--faint);
+}
+.drill-item details[open] summary::before {
+  content: '▾';
+  color: var(--accent);
+}
+.drill-item summary:hover .drill-q {
+  color: var(--accent);
+}
+.drill-n {
+  font-weight: 700;
+  color: var(--faint);
+  min-width: 1.2em;
+}
+.drill-level {
+  flex: none;
+}
+.drill-item.tricky .drill-level {
+  border-color: color-mix(in srgb, var(--err) 50%, transparent);
+  color: var(--err);
+}
+.drill-q {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.drill-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 14px 12px 44px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.drill-answer .md p {
+  margin: 0 0 6px;
+}
+.drill-source {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* Spoken teleprompter («🗣 Live speech / Teleprompter»): answers read aloud from the screen, in large high-contrast type.
+   Key terms are marked like a highlighter, so the eye finds them again after looking up at the professor. */
+.ans-tools {
+  margin-bottom: -6px;
+}
+/* Also under the pointer: the plain .btn hover would paint it back dark and leave its dark text unreadable. */
+.btn.tp-toggle.on,
+.btn.tp-toggle.on:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.answer.teleprompter .q-text {
+  font-size: 20px;
+}
+.answer.teleprompter .ans-say {
+  font-size: 25px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--text);
+  padding: 16px 18px;
+}
+.answer.teleprompter .md,
+.drill-list.teleprompter .drill-answer {
+  font-size: 19px;
+  line-height: 1.65;
+  color: var(--text);
+}
+.answer.teleprompter .ans-say,
+.answer.teleprompter .md p,
+.drill-list.teleprompter .drill-answer .md p {
+  max-width: 64ch;
+}
+.answer.teleprompter .md p {
+  margin: 0 0 0.75em;
+}
+.answer.teleprompter strong,
+.drill-list.teleprompter .drill-answer strong {
+  color: var(--text);
+  font-weight: 700;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* Capri Academy: the Telegram login screen, the account in the side bar, the library card. */
+.gate h1 {
+  margin: 0;
+}
+.gate-lead,
+.privacy-note,
+.academy-lead {
+  margin: 0;
+}
+.gate-code {
+  font-size: 14px;
+}
+.gate-code .mono {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+}
+.gate-push {
+  gap: 8px;
+}
+.account-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  height: auto;
+  text-align: left;
+  white-space: normal;
+}
+.account-name {
+  overflow-wrap: anywhere;
+}
+.academy-group summary {
+  cursor: pointer;
+  padding: 4px 0;
 }

@@ -1,4 +1,4 @@
-import type { Candidate, QuestionEvent, QuestionTrigger, Source, UtteranceKind } from '@shared/types'
+import type { PendingQuestion, QuestionEvent, QuestionTrigger, Source, UtteranceKind } from '@shared/types'
 import { classify, isExpandRequest, similarity, startsQuestion } from './detector'
 
 export interface Utterance {
@@ -10,7 +10,7 @@ export interface Utterance {
 
 export type Decision =
   | { type: 'ignore'; reason: string }
-  | { type: 'candidate'; candidate: Candidate }
+  | { type: 'pending'; pending: PendingQuestion }
   | { type: 'new'; question: QuestionEvent; superseded: QuestionEvent | null }
   /** `tail`: the end of the phrase that answer-now has cut. */
   | { type: 'revise'; question: QuestionEvent; tail?: boolean }
@@ -61,7 +61,7 @@ interface Tracked extends Utterance {
 export class QuestionCoordinator {
   private activeQ: QuestionEvent | null = null
   private history: QuestionEvent[] = []
-  private pending: (Candidate & { u: Utterance })[] = []
+  private pending: (PendingQuestion & { u: Utterance })[] = []
   private recent: Tracked[] = []
   private cutEndMs: number | null = null
 
@@ -74,14 +74,14 @@ export class QuestionCoordinator {
   get active(): QuestionEvent | null {
     return this.activeQ
   }
-  get candidates(): Candidate[] {
+  get pendingQuestions(): PendingQuestion[] {
     return this.pending.map(({ u: _u, ...c }) => c)
   }
   get questions(): QuestionEvent[] {
     return this.history
   }
   /** The question whose turn is next of those held while an answer is read. */
-  get waiting(): Candidate | null {
+  get waiting(): PendingQuestion | null {
     return this.queue()[0] ?? null
   }
 
@@ -118,7 +118,7 @@ export class QuestionCoordinator {
     return !!this.activeQ && this.activeQ.questionId === questionId && this.activeQ.revision === revision
   }
 
-  /** `hold`: the user is reading an answer, so a new question waits as a candidate instead of replacing it. */
+  /** `hold`: the user is reading an answer, so a new question waits as a pending question instead of replacing it. */
   onUtterance(u: Utterance, hold = false, allow: Joins = 'any'): Decision {
     const text = u.text.trim()
     if (!text) return { type: 'ignore', reason: 'empty' }
@@ -220,9 +220,9 @@ export class QuestionCoordinator {
     return this.open(text, u, kind, 'auto')
   }
 
-  private propose(text: string, u: Utterance, kind: UtteranceKind, held: boolean, prev?: Candidate): Decision {
+  private propose(text: string, u: Utterance, kind: UtteranceKind, held: boolean, prev?: PendingQuestion): Decision {
     const reason = held ? 'вы читаете ответ' : 'нет явных признаков вопроса'
-    const candidate: Candidate = { questionId: prev?.questionId ?? this.newId(), text, kind, reason, ...(held && { held }) }
+    const question: PendingQuestion = { questionId: prev?.questionId ?? this.newId(), text, kind, reason, ...(held && { held }) }
     const others = this.pending.filter((p) => p !== prev)
     // With no room left a mere possible question goes first, then the oldest: the talk has moved on furthest from it.
     while (others.length >= MAX_PENDING)
@@ -233,8 +233,8 @@ export class QuestionCoordinator {
         ),
         1
       )
-    this.pending = [...others, { ...candidate, u }]
-    return { type: 'candidate', candidate }
+    this.pending = [...others, { ...question, u }]
+    return { type: 'pending', pending: question }
   }
 
   /** «Ответить сейчас» — always available, even when auto-detection found nothing. */
@@ -250,7 +250,7 @@ export class QuestionCoordinator {
     const fresh = this.recent.filter((r) => !r.consumed && r.endMs > floor)
     const held = this.queue().at(-1)
     const last = held ?? this.pending.at(-1)
-    if (last && last.u.endMs > floor && last.u.endMs >= (fresh.at(-1)?.endMs ?? 0)) return this.confirmCandidate(last.questionId, trigger)
+    if (last && last.u.endMs > floor && last.u.endMs >= (fresh.at(-1)?.endMs ?? 0)) return this.confirmPending(last.questionId, trigger)
     if (fresh.length) {
       const lastEnd = fresh[fresh.length - 1].endMs
       const span = fresh.filter((r) => lastEnd - r.startMs <= 15_000 && (!held || r.endMs > held.u.endMs)).slice(-2)
@@ -270,15 +270,15 @@ export class QuestionCoordinator {
     this.cutEndMs = cut ? (this.activeQ?.endMs ?? null) : null
   }
 
-  confirmCandidate(id: string, trigger: QuestionTrigger = 'manual'): Decision {
+  confirmPending(id: string, trigger: QuestionTrigger = 'manual'): Decision {
     const c = this.pending.find((p) => p.questionId === id)
-    if (!c) return { type: 'ignore', reason: 'no_candidate' }
+    if (!c) return { type: 'ignore', reason: 'nothing_pending' }
     this.pending = this.pending.filter((p) => p !== c)
     this.consume(c.u)
     return this.open(c.text, c.u, c.kind, trigger, c.questionId)
   }
 
-  dismissCandidate(id: string): void {
+  dismissPending(id: string): void {
     const c = this.pending.find((p) => p.questionId === id)
     // The answer key must not bring back a question the user has turned down.
     if (c?.held) this.consume(c.u)
@@ -326,7 +326,7 @@ export class QuestionCoordinator {
     this.history.push(q)
     if (this.history.length > 200) this.history.shift()
     this.activeQ = q
-    // Candidates heard before this question are behind it now.
+    // Pending questions heard before this question are behind it now.
     this.pending = this.pending.filter((p) => p.u.endMs > u.endMs && similarity(p.text, text) < this.opts.dupThreshold)
     return { type: 'new', question: q, superseded: prev }
   }

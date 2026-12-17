@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import type { AsrStatus, Profile, ProviderConfig } from '@shared/types'
+import { ENDONYM } from '@shared/endonyms'
+import { ANSWER_LANGS, DEFENSE_MODES, MODE_HINT, MODE_ICON, MODE_LABEL } from '@shared/modes'
+import type { AsrStatus, ImportReport, Lang, ProviderConfig } from '@shared/types'
 import { api, type ProviderTestReport } from '../lib/api'
 import { useAsync, useSnapshot } from '../lib/hooks'
 import { setLang, t, tk } from '@shared/i18n'
 import type { Ctx } from './App'
-import { PRESET_LABEL } from './ProfilePage'
 import { AsrInstaller, AsrLangOptions, DeviceSettings } from './settings/AudioTab'
 import { ModelSelect, ProviderForm, TestResult } from './settings/Providers'
 import { Toggle, UiLangSelect } from './ui'
 
-const STEPS = [tk('Язык'), tk('Звук'), tk('Распознавание'), tk('Модель'), tk('Профиль'), tk('Проверка'), tk('Согласие')]
+const STEPS = [tk('Язык'), tk('Звук'), tk('Распознавание'), tk('Модель'), tk('Материалы'), tk('Проверка'), tk('Согласие')]
 
 export function Onboarding({ ctx, asr }: { ctx: Ctx; asr: AsrStatus | null }) {
   const [step, setStep] = useState(0)
@@ -30,7 +31,7 @@ export function Onboarding({ ctx, asr }: { ctx: Ctx; asr: AsrStatus | null }) {
             <span className="brand-mark">
               C<i />
             </span>
-            <span>Copilot</span>
+            <span>Capri CoPilot</span>
           </div>
           <span className="faint small">{t('Шаг {v} из {n}', { v: step + 1, n: STEPS.length })}</span>
         </div>
@@ -46,7 +47,7 @@ export function Onboarding({ ctx, asr }: { ctx: Ctx; asr: AsrStatus | null }) {
           {step === 1 && <StepAudio ctx={ctx} />}
           {step === 2 && <StepAsr ctx={ctx} asr={asr} />}
           {step === 3 && <StepModel ctx={ctx} />}
-          {step === 4 && <StepProfile ctx={ctx} />}
+          {step === 4 && <StepStudy ctx={ctx} />}
           {step === 5 && <StepTest ctx={ctx} />}
           {step === 6 && <StepConsent ctx={ctx} started={started} />}
         </div>
@@ -78,10 +79,10 @@ export function Onboarding({ ctx, asr }: { ctx: Ctx; asr: AsrStatus | null }) {
 function StepLang({ ctx }: { ctx: Ctx }) {
   return (
     <div className="col" style={{ gap: 16 }}>
-      <h1>{t('Добро пожаловать в Copilot')}</h1>
+      <h1>{t('Добро пожаловать в Capri CoPilot')}</h1>
       <p className="muted" style={{ margin: 0 }}>
         {t(
-          'Помощник слушает разговор, вовремя замечает вопрос и показывает короткий ответ с опорой на ваше резюме. Распознавание речи — на этом компьютере, модель для ответов вы выбираете сами.'
+          'Помощник слушает защиту, вовремя замечает вопрос преподавателя и показывает короткий ответ с опорой на ваш код, отчёт и конспекты. Распознавание речи — на этом компьютере, модель для ответов вы выбираете сами.'
         )}
       </p>
       <div className="grid2">
@@ -98,11 +99,12 @@ function StepLang({ ctx }: { ctx: Ctx }) {
         </label>
         <label className="field">
           <span>{t('Язык ответов')}</span>
-          <select className="input" value={ctx.settings.answerLang} onChange={(e) => void ctx.patch({ answerLang: e.target.value as 'auto' })}>
-            <option value="auto">{t('Как в вопросе')}</option>
-            <option value="ru">{t('Русский')}</option>
-            <option value="uk">{t('Українська')}</option>
-            <option value="en">English</option>
+          <select className="input" value={ctx.settings.answerLang} onChange={(e) => void ctx.patch({ answerLang: e.target.value as Lang })}>
+            {ANSWER_LANGS.map((l) => (
+              <option key={l} value={l}>
+                {ENDONYM[l]}
+              </option>
+            ))}
           </select>
         </label>
         <label className="field">
@@ -120,9 +122,9 @@ function StepLang({ ctx }: { ctx: Ctx }) {
 function StepAudio({ ctx }: { ctx: Ctx }) {
   return (
     <div className="col" style={{ gap: 14 }}>
-      <h2>{t('Звук: вы и собеседник — раздельно')}</h2>
+      <h2>{t('Звук: вы и преподаватель — раздельно')}</h2>
       <p className="muted small" style={{ margin: 0 }}>
-        {t('Микрофон — это вы. Системный звук — голос собеседника из Zoom, Meet, Teams или браузера. Подсказки строятся по речи собеседника.')}
+        {t('Микрофон — это вы (и аудитория, если защита очная). Системный звук — голос преподавателя из Zoom, Meet, Teams или браузера, если защита онлайн.')}
       </p>
       <DeviceSettings ctx={ctx} />
     </div>
@@ -208,58 +210,72 @@ function StepModel({ ctx }: { ctx: Ctx }) {
   )
 }
 
-function StepProfile({ ctx }: { ctx: Ctx }) {
-  const [profiles, reload] = useAsync(() => api.profiles.list(), [])
+function StepStudy({ ctx }: { ctx: Ctx }) {
+  const [courses, reload] = useAsync(() => api.profiles.list(), [])
   const [docs, reloadDocs] = useAsync(() => api.knowledge.list(ctx.settings.activeProfileId), [ctx.settings.activeProfileId])
   const [err, setErr] = useState<string | null>(null)
-  const p = profiles?.find((x) => x.id === ctx.settings.activeProfileId) ?? profiles?.[0]
+  const [name, setName] = useState<string | null>(null)
+  const p = courses?.find((x) => x.id === ctx.settings.activeProfileId) ?? courses?.[0]
   if (!p) return null
-  const setPreset = async (preset: Profile['preset']) => {
-    await api.profiles.upsert({ ...p, preset })
+  const add = async (op: () => Promise<ImportReport | null>) => {
+    setErr(null)
+    try {
+      const r = await op()
+      if (r?.skipped.length)
+        setErr(
+          r.skipped
+            .slice(0, 5)
+            .map((x) => `${x.name} — ${x.reason}`)
+            .join('\n')
+        )
+      reloadDocs()
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+  const rename = async () => {
+    if (name === null || !name.trim()) return
+    await api.profiles.rename(p.id, name)
+    setName(null)
     reload()
   }
   return (
     <div className="col" style={{ gap: 14 }}>
-      <h2>{t('Профиль')}</h2>
+      <h2>{t('Что будете защищать?')}</h2>
       <div className="preset-grid">
-        {(Object.keys(PRESET_LABEL) as Profile['preset'][]).map((k) => (
-          <button key={k} className={`preset ${p.preset === k ? 'on' : ''}`} onClick={() => void setPreset(k)}>
-            <b>{t(PRESET_LABEL[k])}</b>
+        {DEFENSE_MODES.map((m) => (
+          <button key={m} className={`preset ${ctx.settings.defenseMode === m ? 'on' : ''}`} onClick={() => void ctx.patch({ defenseMode: m })}>
+            <b>
+              {MODE_ICON[m]} {t(MODE_LABEL[m])}
+            </b>
+            <span className="small muted">{t(MODE_HINT[m])}</span>
           </button>
         ))}
       </div>
-      <div className="row">
-        <button
-          className="btn"
-          onClick={async () => {
-            setErr(null)
-            try {
-              await api.knowledge.import(p.id, 'cv')
-              reloadDocs()
-            } catch (e) {
-              setErr((e as Error).message)
-            }
-          }}
-        >
-          {t('Загрузить резюме (PDF/DOCX/TXT)')}
+      <label className="field">
+        <span>{t('Профиль предмета')}</span>
+        <input className="input" value={name ?? p.name} onChange={(e) => setName(e.target.value)} onBlur={() => void rename()} />
+      </label>
+      <div className="row wrap">
+        <button className="btn" onClick={() => void add(() => api.knowledge.import(p.id))}>
+          {t('Добавить файлы')}
         </button>
-        <button
-          className="btn ghost"
-          onClick={async () => {
-            await api.knowledge.import(p.id, 'jd').catch((e: Error) => setErr(e.message))
-            reloadDocs()
-          }}
-        >
-          {t('Описание вакансии')}
+        <button className="btn ghost" onClick={() => void add(() => api.knowledge.importFolder(p.id))}>
+          {t('Добавить папку')}
         </button>
       </div>
-      {err && <div className="banner error small">{err}</div>}
-      {docs?.map((d) => (
+      {err && <div className="banner error small pre">{err}</div>}
+      {docs?.slice(0, 8).map((d) => (
         <div key={d.id} className="small">
-          {t('✓ {name} — {chunks} фрагм.', { name: d.name, chunks: d.chunks })}
+          ✓ {d.name}
         </div>
       ))}
-      <div className="small muted">{t('Ответы о вашем опыте строятся только на загруженных фактах. Чего нет в резюме, приложение не придумывает.')}</div>
+      {docs && docs.length > 8 && <div className="small faint">{t('…и ещё {n}', { n: docs.length - 8 })}</div>}
+      <div className="small muted">
+        {t(
+          'Ответы о вашей работе строятся только на загруженных материалах: коде, отчёте, конспектах. Задание и вопросы к модулю можно добавить позже на странице «Учебный контекст».'
+        )}
+      </div>
     </div>
   )
 }
@@ -334,6 +350,8 @@ function StepTest({ ctx }: { ctx: Ctx }) {
 }
 
 function StepConsent({ ctx, started }: { ctx: Ctx; started: number }) {
+  // Measured once, when this last step opens: the clock is not read on every render.
+  const [minutes] = useState(() => Math.max(1, Math.round((Date.now() - started) / 60000)))
   const c = ctx.settings.consent
   const [agree, setAgree] = useState(c.participants)
   const finish = async () => {
@@ -352,7 +370,7 @@ function StepConsent({ ctx, started }: { ctx: Ctx; started: number }) {
       <h2>{t('Последнее: согласие и честность')}</h2>
       <div className="banner">
         {t(
-          'Записывать звук и использовать AI-подсказки можно только там, где это разрешено правилами и участники согласны. Copilot не обходит прокторинг и средства контроля и не обещает невидимости.'
+          'Используйте AI-подсказки только там, где это разрешают правила курса и преподаватель, — например, чтобы готовиться и репетировать защиту. Записывать звук можно только с согласия участников. Capri CoPilot не обходит прокторинг и средства контроля и не обещает невидимости.'
         )}
       </div>
       <Toggle
@@ -373,7 +391,7 @@ function StepConsent({ ctx, started }: { ctx: Ctx; started: number }) {
         <span>{t('Я понимаю и буду сообщать участникам о записи и AI-обработке')}</span>
       </label>
       <div className="row">
-        <span className="faint small grow">{t('Настройка заняла {v} мин.', { v: Math.max(1, Math.round((Date.now() - started) / 60000)) })}</span>
+        <span className="faint small grow">{t('Настройка заняла {v} мин.', { v: minutes })}</span>
         <button className="btn primary" disabled={!agree} onClick={() => void finish()}>
           {t('Готово')}
         </button>

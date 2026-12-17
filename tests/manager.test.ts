@@ -12,6 +12,7 @@ import { msgStatus, SessionManager, type ResolvedTarget } from '../src/main/sess
 import type { SpeechWait } from '../src/main/session/settle'
 import { Db } from '../src/main/storage/db'
 import { DEFAULT_SETTINGS, deepMerge } from '../src/main/storage/settings'
+import { TEMPLATES } from './helpers/templates'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -36,6 +37,8 @@ class FakeAdapter implements ProviderAdapter {
 }
 
 interface SetupOpts {
+  /** Nobody is signed in to Capri Academy: there are no prompt templates. */
+  signedOut?: boolean
   local?: boolean
   cloudConsent?: boolean
   delayMs?: number
@@ -78,13 +81,14 @@ function setup(opts: SetupOpts = {}) {
       yield* []
       throw new TypeError('fetch failed')
     }
-  const profile: Profile = { id: 'default', name: 'Test', preset: 'backend', style: 'natural', notes: '' }
+  const profile: Profile = { id: 'default', name: 'Test', style: 'natural', assignment: '', notes: '' }
   let n = 0
   const db = new Db(join(mkdtempSync(join(tmpdir(), 'km-mgr-')), 'k.db'))
   const mgr = new SessionManager({
     settings: () => settings,
     db,
     profile: () => profile,
+    templates: () => (opts.signedOut ? null : TEMPLATES),
     resolve: () => target,
     fallback: () => cloudTarget,
     // Default limits on purpose: maxConcurrent=2 is what exposed the abort/slot race.
@@ -193,18 +197,18 @@ describe('answer-now during a phrase', () => {
     }
     mgr.start({ mode: 'live' })
     mgr.notice('Весь звук Windows')
-    // No such candidate: ignored without a word of my own.
-    mgr.confirmCandidate('nope')
+    // No such pending question: ignored without a word of my own.
+    mgr.confirmPending('nope')
     expect(mgr.snap.notice).toBe('Весь звук Windows')
     await press()
     await press()
     expect(mgr.snap.notice).toBe(`${none} Весь звук Windows`)
-    mgr.confirmCandidate('nope')
+    mgr.confirmPending('nope')
     expect(mgr.snap.notice).toBe('Весь звук Windows')
     mgr.notice(null)
     await press()
     expect(mgr.snap.notice).toBe(none)
-    mgr.confirmCandidate('nope')
+    mgr.confirmPending('nope')
     expect(mgr.snap.notice).toBeNull()
   })
 
@@ -361,7 +365,7 @@ describe('answer-now during a phrase', () => {
   })
 })
 
-describe('answer on screen while the interviewer keeps talking', () => {
+describe('answer on screen while the professor keeps talking', () => {
   const GC = 'Как работает сборщик мусора в Java?'
   const THREADS = 'Чем отличается процесс от потока?'
   const done = (mgr: SessionManager) => mgr.snap.answers.say?.status === 'done' && mgr.snap.answers.points?.status === 'done'
@@ -378,11 +382,11 @@ describe('answer on screen while the interviewer keeps talking', () => {
     heard(mgr, THREADS, 9000, 11_000)
     expect(mgr.snap.answers.say?.text).toBe(`answer for ${GC}`)
     expect(mgr.snap.activeQuestion).toMatchObject({ text: GC, revision: 1 })
-    expect(mgr.snap.candidates.at(-1)).toMatchObject({ text: THREADS, held: true })
+    expect(mgr.snap.pendingQuestions.at(-1)).toMatchObject({ text: THREADS, held: true })
     expect(mgr.snap.state).toBe('answer_ready')
     mgr.answerNow('say', 'hotkey')
     await until(() => mgr.snap.answers.say?.text === `answer for ${THREADS}` && done(mgr))
-    expect(mgr.snap.candidates).toHaveLength(0)
+    expect(mgr.snap.pendingQuestions).toHaveLength(0)
   })
 
   it('a question that is only recognized does not hold the next one', () => {
@@ -403,12 +407,12 @@ describe('answer on screen while the interviewer keeps talking', () => {
     now += 19_999
     heard(mgr, THREADS, 5000, 7000)
     expect(mgr.snap.activeQuestion?.text).toBe(GC)
-    expect(mgr.snap.candidates).toHaveLength(1)
+    expect(mgr.snap.pendingQuestions).toHaveLength(1)
     expect(adapter.calls).toHaveLength(2)
     now += 1
     heard(mgr, 'Что такое индекс в базе данных?', 40_000, 42_000)
     await until(() => mgr.snap.answers.say?.text === `answer for ${THREADS}`)
-    expect(mgr.snap.candidates).toMatchObject([{ text: 'Что такое индекс в базе данных?' }])
+    expect(mgr.snap.pendingQuestions).toMatchObject([{ text: 'Что такое индекс в базе данных?' }])
   })
 
   it('with auto-answer a new question still replaces an answer that is only streaming or failed', async () => {
@@ -489,7 +493,7 @@ describe('a question held while the answer is read, with auto-answer', () => {
     await tick(100)
     expect(s.mgr.snap.answers.points?.status).toBe('done')
     heard(s.mgr, THREADS, 5000, 7000)
-    expect(s.mgr.snap.candidates).toMatchObject([{ text: THREADS, held: true }])
+    expect(s.mgr.snap.pendingQuestions).toMatchObject([{ text: THREADS, held: true }])
     const partial = (text: string, startMs: number, segmentId = `p${startMs}`, source: Source = 'remote') =>
       s.mgr.onSegment({ sessionId: id, segmentId, source, startMs, endMs: startMs + 1000, text, isFinal: false, lang: null })
     return { ...s, partial, active: () => s.mgr.snap.activeQuestion?.text, said: () => s.mgr.snap.answers.say?.text }
@@ -497,13 +501,13 @@ describe('a question held while the answer is read, with auto-answer', () => {
 
   it('is answered once when the reading time is over', async () => {
     const { mgr, adapter, active, said } = await waiting()
-    const id = mgr.snap.candidates[0].questionId
+    const id = mgr.snap.pendingQuestions[0].questionId
     await tick(HOLD - 200)
     expect(active()).toBe(GC)
     await tick(300)
     expect(mgr.snap.activeQuestion).toMatchObject({ questionId: id, text: THREADS, trigger: 'auto' })
     expect(said()).toBe(`answer for ${THREADS}`)
-    expect(mgr.snap.candidates).toHaveLength(0)
+    expect(mgr.snap.pendingQuestions).toHaveLength(0)
     await tick(10 * HOLD)
     expect(adapter.calls).toHaveLength(4)
     expect(vi.getTimerCount()).toBe(0)
@@ -515,12 +519,12 @@ describe('a question held while the answer is read, with auto-answer', () => {
     heard(mgr, 'и когда он только мешает', 14_000, 15_000)
     await tick(HOLD)
     expect(said()).toBe(`answer for ${THREADS}`)
-    expect(mgr.snap.candidates).toMatchObject([{ text: `${INDEX} и когда он только мешает`, held: true }])
+    expect(mgr.snap.pendingQuestions).toMatchObject([{ text: `${INDEX} и когда он только мешает`, held: true }])
     await tick(HOLD - 500)
     expect(said()).toBe(`answer for ${THREADS}`)
     await tick(1000)
     expect(said()).toBe(`answer for ${INDEX} и когда он только мешает`)
-    expect(mgr.snap.candidates).toHaveLength(0)
+    expect(mgr.snap.pendingQuestions).toHaveLength(0)
     await tick(10 * HOLD)
     expect(adapter.calls).toHaveLength(6)
   })
@@ -528,7 +532,7 @@ describe('a question held while the answer is read, with auto-answer', () => {
   it('the snapshot names them in the order they will be answered in, and none after the session', async () => {
     const { mgr, active } = await waiting()
     heard(mgr, INDEX, 12_000, 13_000)
-    const [first, last] = mgr.snap.candidates
+    const [first, last] = mgr.snap.pendingQuestions
     expect(mgr.snap.waiting).toEqual([first.questionId, last.questionId])
     await tick(HOLD + 200)
     expect(active()).toBe(first.text)
@@ -546,7 +550,7 @@ describe('a question held while the answer is read, with auto-answer', () => {
     const last = 'Где вы храните секреты приложения?'
     heard(mgr, last, 21_000, 23_000)
     expect(active()).toBe(THREADS)
-    expect(mgr.snap.candidates.map((c) => c.text)).toEqual([INDEX, last])
+    expect(mgr.snap.pendingQuestions.map((c) => c.text)).toEqual([INDEX, last])
     await tick(10_000)
     expect(said()).toBe(`answer for ${THREADS}`)
     await tick(HOLD)
@@ -563,11 +567,11 @@ describe('a question held while the answer is read, with auto-answer', () => {
     key.mgr.answerNow('say', 'hotkey')
     await tick(100)
     expect(key.said()).toBe(`answer for ${INDEX}`)
-    expect(key.mgr.snap.candidates).toHaveLength(0)
+    expect(key.mgr.snap.pendingQuestions).toHaveLength(0)
 
     const no = await waiting()
     heard(no.mgr, INDEX, 12_000, 13_000)
-    no.mgr.dismissCandidate(no.mgr.snap.candidates[0].questionId)
+    no.mgr.dismissPending(no.mgr.snap.pendingQuestions[0].questionId)
     await tick(10 * HOLD)
     expect(no.active()).toBe(INDEX)
     expect(no.adapter.calls).toHaveLength(4)
@@ -584,7 +588,7 @@ describe('a question held while the answer is read, with auto-answer', () => {
         12_000 + i * 5000,
         14_000 + i * 5000
       )
-      expect(mgr.snap.candidates.length).toBeLessThanOrEqual(3)
+      expect(mgr.snap.pendingQuestions.length).toBeLessThanOrEqual(3)
     }
     // Two minutes: say and points of one question per 20 s.
     expect(adapter.calls.length - before).toBeLessThanOrEqual(12)
@@ -734,7 +738,7 @@ describe('a question held while the answer is read, with auto-answer', () => {
       panic: (m) => m.panic(),
       start: (m) => m.start({ mode: 'live' }),
       next: (m) => m.nextQuestion(),
-      dismiss: (m) => m.dismissCandidate(m.snap.candidates[0].questionId)
+      dismiss: (m) => m.dismissPending(m.snap.pendingQuestions[0].questionId)
     }
     for (const [name, end] of Object.entries(ends)) {
       const { mgr, adapter } = await waiting()
@@ -748,7 +752,7 @@ describe('a question held while the answer is read, with auto-answer', () => {
   it('is not answered again after the user had it answered or asked something else', async () => {
     const acts: Record<string, (m: SessionManager) => unknown> = {
       key: (m) => m.answerNow('say', 'hotkey'),
-      button: (m) => m.confirmCandidate(m.snap.candidates[0].questionId),
+      button: (m) => m.confirmPending(m.snap.pendingQuestions[0].questionId),
       typed: (m) => m.askTyped(INDEX),
       screen: (m) => m.screen(null, 'text', 'explain', false, 'ts')
     }
@@ -759,7 +763,7 @@ describe('a question held while the answer is read, with auto-answer', () => {
       const calls = adapter.calls.length
       await tick(10 * HOLD)
       expect(adapter.calls.length, name).toBe(calls)
-      expect(mgr.snap.candidates, name).toHaveLength(0)
+      expect(mgr.snap.pendingQuestions, name).toHaveLength(0)
     }
   })
 
@@ -826,14 +830,14 @@ describe('a question held while the answer is read, with auto-answer', () => {
 
   it('a possible question is never answered by itself', async () => {
     const { mgr, active } = await waiting()
-    mgr.dismissCandidate(mgr.snap.candidates[0].questionId)
+    mgr.dismissPending(mgr.snap.pendingQuestions[0].questionId)
     heard(mgr, 'почему', 12_000, 13_000)
     await tick(10 * HOLD)
     expect(active()).toBe(GC)
   })
 })
 
-describe('requests while the interviewer goes on talking', () => {
+describe('requests while the professor goes on talking', () => {
   const GC = 'Как работает сборщик мусора в Java?'
   const phrase = (i: number) => `И вот в нашем проекте мы используем много разных сервисов ${'абвгдежзик'[i % 10].repeat(5)}${i}`
   const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
@@ -873,8 +877,8 @@ describe('requests while the interviewer goes on talking', () => {
     expect(calls()).toBe(2)
     expect(mgr.snap.answers.say?.status).toBe('error')
     expect(mgr.snap.activeQuestion).toMatchObject({ text: GC, revision: 1 })
-    expect(mgr.snap.candidates[0]).toMatchObject({ held: true })
-    expect(mgr.snap.candidates[0].text.startsWith(`${GC} ${phrase(0)}`)).toBe(true)
+    expect(mgr.snap.pendingQuestions[0]).toMatchObject({ held: true })
+    expect(mgr.snap.pendingQuestions[0].text.startsWith(`${GC} ${phrase(0)}`)).toBe(true)
   })
 
   it('a press is answered once, whatever is said next: slow model', async () => {
@@ -896,7 +900,7 @@ describe('requests while the interviewer goes on talking', () => {
       heard(s.mgr, said, 9000, 11_000)
       await tick(60_000)
       expect(s.mgr.snap.answers.say).toMatchObject({ status: 'done', text: `answer for ${GC}`, revision: 1 })
-      expect(s.mgr.snap.candidates).toMatchObject([{ text: waits, held: true }])
+      expect(s.mgr.snap.pendingQuestions).toMatchObject([{ text: waits, held: true }])
     }
   })
 
@@ -943,7 +947,7 @@ describe('requests while the interviewer goes on talking', () => {
             }
             if (model === 'fast') {
               expect(mgr.snap.answers.say?.text, label).toBe(`answer for ${Q}`)
-              expect(mgr.snap.candidates, label).toMatchObject([{ text: `${Q} ${TAIL}`, held: true }])
+              expect(mgr.snap.pendingQuestions, label).toMatchObject([{ text: `${Q} ${TAIL}`, held: true }])
               expect(adapter.calls.length, label).toBe(before)
               if (!autoAnswer) mgr.answerNow('say', 'hotkey')
             } else {
@@ -968,7 +972,7 @@ describe('requests while the interviewer goes on talking', () => {
         mgr.answerNow('say', 'hotkey')
         await tick(1500)
         heard(mgr, NEW, 2400, 4000)
-        expect(mgr.snap.candidates).toMatchObject([{ text: NEW, held: true }])
+        expect(mgr.snap.pendingQuestions).toMatchObject([{ text: NEW, held: true }])
         await tick(15_000)
         expect(mgr.snap.answers.say).toMatchObject({ status: 'done', text: `answer for ${GC}` })
         await tick(60_000)
@@ -981,7 +985,7 @@ describe('requests while the interviewer goes on talking', () => {
   it('without a press nothing is asked', async () => {
     const { calls, mgr } = await talk({ autoAnswer: false, press: false })
     expect(calls()).toBe(0)
-    expect(mgr.snap.candidates).toHaveLength(0)
+    expect(mgr.snap.pendingQuestions).toHaveLength(0)
   })
 
   it('auto-answer does not run away either', async () => {
@@ -1384,7 +1388,7 @@ describe('SessionManager', () => {
   it('fallback never goes to the cloud without cloud consent', async () => {
     const { mgr, cloud } = setup({ failLocal: true, cloudConsent: false })
     mgr.start({ mode: 'practice' })
-    mgr.askTyped('Расскажите о себе?')
+    mgr.askTyped('Расскажите о своей работе?')
     await until(() => mgr.snap.answers.say?.status === 'error')
     expect(cloud.calls).toHaveLength(0)
     expect(mgr.snap.state).toBe('error')
@@ -1393,7 +1397,7 @@ describe('SessionManager', () => {
   it('fallback to the cloud is used when consent is given', async () => {
     const { mgr, cloud } = setup({ failLocal: true, cloudConsent: true })
     mgr.start({ mode: 'practice' })
-    mgr.askTyped('Расскажите о себе?')
+    mgr.askTyped('Расскажите о своей работе?')
     await until(() => mgr.snap.answers.say?.status === 'done')
     expect(cloud.calls.length).toBeGreaterThan(0)
     expect(mgr.snap.answers.say?.text).toBe('cloud answer')
@@ -1525,5 +1529,99 @@ describe('status texts after a language switch', () => {
     mgr.retranslateStatuses()
     expect(mgr.snap.status.overlay.label).toBe(t('компактный'))
     expect(mgr.snap.status.overlay.label).not.toBe('compact')
+  })
+})
+
+describe('quick follow-ups, the Q&A log and the recap', () => {
+  const QS = 'Как работает быстрая сортировка?'
+
+  async function answered(mgr: SessionManager) {
+    await until(() => mgr.snap.answers.say?.status === 'done' && mgr.snap.answers.points?.status === 'done')
+  }
+
+  it('refines the answer on screen in a slot of its own and logs it with the question', async () => {
+    const { mgr, adapter } = setup()
+    mgr.start({ mode: 'practice' })
+    mgr.askTyped(QS)
+    await answered(mgr)
+    mgr.refine('shorter')
+    await until(() => mgr.snap.answers.refine?.status === 'done')
+    const r = mgr.snap.answers.refine!
+    expect(r.refine).toEqual({ action: 'shorter', of: 'say' })
+    expect(r.text).toBe(`answer for ${QS}`)
+    // The answer it started from is still there.
+    expect(mgr.snap.answers.say?.text).toBe(`answer for ${QS}`)
+    const req = adapter.calls.at(-1)!
+    expect(req.maxTokens).toBe(160)
+    expect(String(req.messages.at(-1)!.content)).toContain(`<previous_answer>\nanswer for ${QS}\n\n• point for ${QS}\n</previous_answer>`)
+    expect(mgr.snap.log).toEqual([expect.objectContaining({ question: QS, mode: 'lab', answer: `answer for ${QS}` })])
+    expect(mgr.recapItems[0].refinements).toEqual([{ action: 'shorter', text: r.text }])
+  })
+
+  it('«explain the code» is a long answer and replaces the refinement being written', async () => {
+    const { mgr, adapter } = setup({ delayMs: 15 })
+    mgr.start({ mode: 'practice' })
+    mgr.askTyped(QS)
+    await answered(mgr)
+    mgr.refine('example')
+    await until(() => mgr.snap.answers.refine?.status === 'streaming')
+    mgr.refine('code')
+    await until(() => mgr.snap.answers.refine?.status === 'done' && mgr.snap.answers.refine.refine?.action === 'code')
+    expect(adapter.calls.at(-1)!.maxTokens).toBe(1400)
+    expect(mgr.recapItems[0].refinements.map((x) => x.action)).toEqual(['code'])
+  })
+
+  it('there is nothing to refine before the first answer', () => {
+    const { mgr, adapter } = setup()
+    mgr.start({ mode: 'practice' })
+    mgr.refine('example')
+    expect(adapter.calls).toHaveLength(0)
+    expect(mgr.snap.notice).toBe(t('Уточнять пока нечего — сначала нужен ответ'))
+    expect(mgr.snap.answers.refine).toBeUndefined()
+  })
+
+  it('a new question drops the refinement of the old one', async () => {
+    const { mgr } = setup()
+    mgr.start({ mode: 'practice' })
+    mgr.askTyped(QS)
+    await answered(mgr)
+    mgr.refine('simpler')
+    await until(() => mgr.snap.answers.refine?.status === 'done')
+    mgr.askTyped('Что такое хеш-таблица?')
+    await answered(mgr)
+    expect(mgr.snap.answers.refine).toBeUndefined()
+    expect(mgr.snap.log.map((e) => e.question)).toEqual([QS, 'Что такое хеш-таблица?'])
+  })
+
+  it('an image is answered in the active mode and logged like a question', async () => {
+    const { mgr, adapter, settings } = setup()
+    settings.defenseMode = 'homework'
+    mgr.start({ mode: 'practice' })
+    await mgr.screen(null, '2x + 3 = 7', 'solve', false, '', 'image')
+    await until(() => mgr.snap.answers.screen?.status === 'done')
+    expect(mgr.snap.activeQuestion?.text).toBe(t('[Изображение] {v}', { v: t('Ответь в текущем режиме') }))
+    expect(String(adapter.calls.at(-1)!.messages.at(-1)!.content)).toMatch(/Solve the task shown step by step/)
+    expect(mgr.snap.log[0]).toMatchObject({ mode: 'homework' })
+    mgr.refine('simpler', 'screen')
+    await until(() => mgr.snap.answers.refine?.status === 'done')
+    expect(mgr.snap.answers.refine?.refine).toEqual({ action: 'simpler', of: 'screen' })
+  })
+
+  it('builds the recap from memory, keeps it after stop and starts over with the next session', async () => {
+    const { mgr } = setup()
+    mgr.start({ mode: 'practice' })
+    mgr.askTyped(QS)
+    await answered(mgr)
+    mgr.askTyped('Что такое хеш-таблица?')
+    await answered(mgr)
+    mgr.stop()
+    const md = mgr.recap()
+    expect(md).toContain(`## 1. ${QS}`)
+    expect(md).toContain('## 2. Что такое хеш-таблица?')
+    expect(md).toContain(`**${t('Ответ')}:** answer for ${QS}`)
+    expect(md).toContain(`**${t('Тезисы')}:**\n\n• point for ${QS}`)
+    mgr.start({ mode: 'practice' })
+    expect(mgr.snap.log).toEqual([])
+    expect(mgr.recap()).toContain(t('В этой сессии ещё не было ответов.'))
   })
 })

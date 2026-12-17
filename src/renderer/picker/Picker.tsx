@@ -97,13 +97,16 @@ export function Picker() {
       {sel && !drag && (
         <div className="pk-bar" style={barPos(sel)} onMouseDown={(e) => e.stopPropagation()}>
           <div className="row wrap">
-            <button className="btn primary sm" disabled={busy} onClick={() => void submit('explain')}>
+            <button className="btn primary sm" disabled={busy} onClick={() => void submit('solve')} title={t('Ответ в формате выбранного режима защиты')}>
+              {t('Ответь в текущем режиме')}
+            </button>
+            <button className="btn sm" disabled={busy} onClick={() => void submit('explain')}>
               {t('Объясни условие')}
             </button>
-            <button className="btn primary sm" disabled={busy} onClick={() => void submit('approach')}>
+            <button className="btn sm" disabled={busy} onClick={() => void submit('approach')}>
               {t('Предложи подход')}
             </button>
-            <button className="btn primary sm" disabled={busy} onClick={() => void submit('review')}>
+            <button className="btn sm" disabled={busy} onClick={() => void submit('review')}>
               {t('Разбери код')}
             </button>
           </div>

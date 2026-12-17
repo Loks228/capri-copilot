@@ -1,6 +1,14 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+
+// Only importDropped below may send paths for import: through the generic invoke a page could name any file.
+const PRIVATE = new Set(['km:knowledge:importDropped'])
 
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  if (PRIVATE.has(channel)) throw new Error('not allowed')
+  return call<T>(channel, ...args)
+}
+
+async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   const r = (await ipcRenderer.invoke(channel, ...args)) as { ok: true; value: T } | { ok: false; error: string }
   if (!r.ok) throw new Error(r.error)
   return r.value
@@ -26,10 +34,15 @@ const api = {
   onSystemAudio: on('km:system-audio'),
   onScroll: on('km:scroll'),
   onPickerInit: on('km:picker-init'),
+  onDrill: on('km:drill'),
+  onLicense: on('km:license'),
   sendAudio: (m: unknown) => ipcRenderer.send('km:audio', m),
   sendAudioCut: (id: number, cut: boolean) => ipcRenderer.send('km:audio-cut', id, cut),
   sendLevel: (m: unknown) => ipcRenderer.send('km:level', m),
-  sendAudioStatus: (m: unknown) => ipcRenderer.send('km:audio-status', m)
+  sendAudioStatus: (m: unknown) => ipcRenderer.send('km:audio-status', m),
+  /** Files dropped on the window: their paths come from the File objects of the drop, never from the page. */
+  importDropped: (profileId: string, files: File[]) =>
+    call('km:knowledge:importDropped', profileId, Array.from(files, (f) => webUtils.getPathForFile(f)).filter((p) => !!p))
 }
 
 export type KmBridge = typeof api

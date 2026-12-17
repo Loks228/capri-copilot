@@ -24,7 +24,7 @@ export async function readDocument(filePath: string, extract: Extract): Promise<
     case '.txt':
     case '.md':
     case '.markdown': {
-      const text = (await readable(readFile(filePath, 'utf8'))).replace(/^﻿/, '')
+      const text = (await readable(readFile(filePath, 'utf8'))).replace(/^\uFEFF/, '')
       if (!text.trim()) throw new Error(t('В документе нет текста'))
       return { text }
     }

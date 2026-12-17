@@ -31,5 +31,23 @@ jobs:
       - run: npm ci
       - run: node scripts/build-loopback.cjs
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  e2e:
+    # The real app in headless Electron (Ozone headless on Linux needs no display): study files, subject workspaces,
+    # defense modes, answers streamed from a local mock model, quick follow-ups, the pre-defense drill, the spoken
+    # teleprompter, recap export and a layout tour of every page. No key, no network.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      # Ubuntu 24.04 blocks the unprivileged user namespaces that Chromium's sandbox uses. I allow them instead of running
+      # the app with --no-sandbox, so the tests see the same renderer sandbox as a student's machine.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm run test:e2e

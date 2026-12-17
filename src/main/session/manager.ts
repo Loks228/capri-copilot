@@ -1,14 +1,20 @@
 import { locale, t, tk, tMsg } from '@shared/i18n'
+import { buildRecap } from '@shared/recap'
 import type {
   AnswerEvent,
   AnswerKind,
   AppSnapshot,
   ChatImage,
   ComponentStatus,
+  DefenseMode,
+  LogEntry,
   ModelRole,
   Profile,
   ProviderConfig,
   QuestionEvent,
+  RecapItem,
+  RefineAction,
+  RefineSource,
   ScreenTask,
   SessionStartOptions,
   Settings,
@@ -17,12 +23,14 @@ import type {
   TranscriptSegment
 } from '@shared/types'
 import type { BudgetManager } from '../budget/budget'
+import { contextStats, estimateTokens, planContext } from '../context/budget'
 import { buildPrompt } from '../context/prompt'
-import { Bm25Index, type Chunk } from '../context/retrieval'
+import type { PromptTemplates } from '../context/templates'
+import { Bm25Index } from '../context/retrieval'
 import type { ProviderAdapter } from '../providers/adapter'
-import { appError, ProviderError, toAppError } from '../providers/errors'
+import { appError, isContextOverflow, ProviderError, toAppError } from '../providers/errors'
 import { runStream } from '../providers/runner'
-import type { Db } from '../storage/db'
+import type { Db, Material } from '../storage/db'
 import { AnswerBoard } from './board'
 import { DEFAULT_COORDINATOR, QuestionCoordinator, type Decision, type Joins } from './coordinator'
 import type { SpeechWait } from './settle'
@@ -38,6 +46,8 @@ export interface SessionDeps {
   settings(): Settings
   db: Db
   profile(): Profile
+  /** The prompt texts of the verified Capri Academy session; null while nobody is signed in or the envelope is out of date. */
+  templates(): PromptTemplates | null
   resolve(role: ModelRole): ResolvedTarget | null
   fallback(role: ModelRole, excludeProviderId: string): ResolvedTarget | null
   budget: BudgetManager
@@ -70,6 +80,13 @@ const STUCK_LOCAL_MS = 20_000
 const MAX_REVISIONS = 4
 // A phrase lasts 20 s at most; past this its final has been lost.
 const PHRASE_LIMIT_MS = 35_000
+// The log lives in memory for one session; the snapshot carries only its tail, with answers shortened.
+const MAX_LOG = 300
+const SNAPSHOT_LOG = 30
+const SNAPSHOT_ANSWER_CHARS = 280
+
+type ScreenInput = { image: ChatImage | null; ocrText: string | null; task: ScreenTask; withCode: boolean; codeLang: string }
+type RefineInput = { action: RefineAction; of: RefineSource; previous: string }
 
 export function msgStatus(state: ComponentStatus['state'], k: string, v?: Record<string, string | number>): ComponentStatus {
   return { state, label: tMsg(k, v), msg: { k, v } }
@@ -83,7 +100,7 @@ export function emptySnapshot(): AppSnapshot {
     state: 'idle',
     listening: false,
     activeQuestion: null,
-    candidates: [],
+    pendingQuestions: [],
     waiting: [],
     answers: {},
     recentQuestions: [],
@@ -103,8 +120,16 @@ export function emptySnapshot(): AppSnapshot {
     budgetBlocked: null,
     levels: { user: 0, remote: 0 },
     answerPending: false,
-    notice: null
+    notice: null,
+    course: { id: '', name: '' },
+    context: { files: 0, codeFiles: 0, docFiles: 0, tokens: 0, budgetTokens: 0, fits: true },
+    log: []
   }
+}
+
+function shorten(text: string, max: number): string {
+  const one = text.replace(/\s+/g, ' ').trim()
+  return one.length > max ? one.slice(0, max - 1).trimEnd() + '…' : one
 }
 
 export class SessionManager {
@@ -114,6 +139,7 @@ export class SessionManager {
   private inflight = new Map<string, Inflight>()
   private finals: TranscriptSegment[] = []
   private index: Bm25Index | null = null
+  private materials: Material[] = []
   private startedAt = 0
   private persist = true
   private answerUserSource = false
@@ -129,6 +155,13 @@ export class SessionManager {
   private heldTimer: ReturnType<typeof setTimeout> | undefined
   /** Phrases being spoken now, known from their partials. */
   private phrases: Partial<Record<Source, { id: string; startMs: number; text: string }>> = {}
+  /** The question whose answers are on the board; refinements start from it. */
+  private lastQ: QuestionEvent | null = null
+  /** What was answered in this session, for the Q&A log and the recap; kept after stop until the next start. */
+  private log: RecapItem[] = []
+  private logSession: string | null = null
+  private logStartedAt = 0
+  private logEndedAt = 0
 
   private stopListeners: (() => void)[] = []
 
@@ -158,6 +191,11 @@ export class SessionManager {
     this.coord = new QuestionCoordinator(id, { ...DEFAULT_COORDINATOR, answerUserSource: this.answerUserSource }, this.d.newId)
     this.board.setActive(null)
     this.finals = []
+    this.lastQ = null
+    this.log = []
+    this.logSession = id
+    this.logStartedAt = this.startedAt
+    this.logEndedAt = 0
     this.reloadKnowledge()
     this.d.budget.resetSession()
     if (this.persist) {
@@ -169,14 +207,15 @@ export class SessionManager {
       state: 'listening',
       listening: true,
       activeQuestion: null,
-      candidates: [],
+      pendingQuestions: [],
       waiting: [],
       answers: {},
       recentQuestions: [],
       partial: {},
       segments: [],
       budgetBlocked: null,
-      notice: null
+      notice: null,
+      log: []
     })
     this.syncCost()
     this.d.emit()
@@ -203,7 +242,8 @@ export class SessionManager {
     this.cancelPress()
     this.cancelAll()
     if (this.persist) this.d.db.endSession(this.snap.sessionId)
-    Object.assign(this.snap, { sessionId: null, state: 'stopped', listening: false, partial: {}, candidates: [], waiting: [] })
+    this.logEndedAt = this.d.now()
+    Object.assign(this.snap, { sessionId: null, state: 'stopped', listening: false, partial: {}, pendingQuestions: [], waiting: [] })
     // Capture statuses come from the renderer only while it captures; after stop nothing else would reset them, so I do it here.
     this.snap.status.mic = off()
     this.snap.status.system = off()
@@ -251,9 +291,15 @@ export class SessionManager {
     this.stop()
   }
 
+  /** After the active course, its materials, its assignment or the budget changed. */
   reloadKnowledge(): void {
-    const chunks = this.d.db.chunksForProfile(this.d.profile().id)
+    const p = this.d.profile()
+    const chunks = this.d.db.chunksForProfile(p.id)
     this.index = chunks.length ? new Bm25Index(chunks) : null
+    this.materials = this.d.db.materialsForProfile(p.id)
+    this.snap.course = { id: p.id, name: p.name }
+    this.snap.context = contextStats(this.materials, estimateTokens(p.assignment) + estimateTokens(p.notes), this.d.settings().contextBudget)
+    this.d.emit()
   }
 
   /** After a language switch: statuses that were built from a key get their text again. */
@@ -358,7 +404,7 @@ export class SessionManager {
 
   private answerWaiting(): void {
     const waiting = this.coord?.waiting
-    if (waiting && this.d.settings().autoAnswer) this.handle(this.coord!.confirmCandidate(waiting.questionId, 'auto'), 'auto')
+    if (waiting && this.d.settings().autoAnswer) this.handle(this.coord!.confirmPending(waiting.questionId, 'auto'), 'auto')
   }
 
   answerNow(kind: AnswerKind = 'say', trigger: 'manual' | 'hotkey' = 'manual'): void {
@@ -426,13 +472,13 @@ export class SessionManager {
     this.handle(this.coord!.manual('typed', text), 'manual')
   }
 
-  confirmCandidate(id: string): void {
+  confirmPending(id: string): void {
     this.cancelPress()
-    if (this.coord) this.handle(this.coord.confirmCandidate(id), 'manual')
+    if (this.coord) this.handle(this.coord.confirmPending(id), 'manual')
   }
 
-  dismissCandidate(id: string): void {
-    this.coord?.dismissCandidate(id)
+  dismissPending(id: string): void {
+    this.coord?.dismissPending(id)
     this.syncQuestions()
     this.d.emit()
   }
@@ -459,15 +505,93 @@ export class SessionManager {
     this.d.emit()
   }
 
-  async screen(image: ChatImage | null, ocrText: string | null, task: ScreenTask, withCode: boolean, codeLang: string): Promise<void> {
+  /** A screen region, or an image the student pasted or attached (origin 'image'), answered as a question of its own. */
+  async screen(
+    image: ChatImage | null,
+    ocrText: string | null,
+    task: ScreenTask,
+    withCode: boolean,
+    codeLang: string,
+    origin: 'screen' | 'image' = 'screen'
+  ): Promise<void> {
     this.cancelPress()
     if (!this.coord) this.start({ mode: 'practice' })
-    const labels: Record<ScreenTask, string> = { explain: t('Объясни условие'), approach: t('Предложи подход'), review: t('Разбери код') }
-    const decision = this.coord!.manual('manual', t('[Экран] {v}', { v: labels[task] }))
+    const labels: Record<ScreenTask, string> = {
+      solve: t('Ответь в текущем режиме'),
+      explain: t('Объясни условие'),
+      approach: t('Предложи подход'),
+      review: t('Разбери код')
+    }
+    const text = origin === 'image' ? t('[Изображение] {v}', { v: labels[task] }) : t('[Экран] {v}', { v: labels[task] })
+    const decision = this.coord!.manual('manual', text)
     if (decision.type !== 'new') return
     this.applyQuestion(decision.question)
     this.syncQuestions()
     this.generate(decision.question, ['screen'], { image, ocrText, task, withCode, codeLang })
+  }
+
+  /**
+   * A quick follow-up on an answer on screen (shorter, simpler, the code in detail, an example). It goes to a slot of
+   * its own, so the answer it starts from stays readable; another pill replaces the refinement being written.
+   */
+  refine(action: RefineAction, of: RefineSource = 'say'): void {
+    const q = this.lastQ
+    const a = this.board.answers
+    const previous = of === 'say' ? [a.say?.text, a.points?.text].filter((x) => !!x?.trim()).join('\n\n') : (a[of]?.text ?? '')
+    if (!q || !this.board.isActive(q.questionId, q.revision) || !previous.trim()) {
+      this.ownNotice(t('Уточнять пока нечего — сначала нужен ответ'))
+      this.d.emit()
+      return
+    }
+    const cur = a.refine
+    if (cur?.status === 'streaming' && cur.refine?.action === action && !this.stuck('refine')) return
+    this.cancelPress()
+    this.drop((f) => f.kind === 'refine')
+    this.snap.state = 'generating'
+    void this.request(q, 'refine', undefined, undefined, { action, of, previous })
+  }
+
+  /** The recap of this session (or of the last one, after it stopped) as Markdown. */
+  recap(): string {
+    const now = this.d.now()
+    return buildRecap({
+      course: this.snap.course.name,
+      startedAt: this.logStartedAt || now,
+      endedAt: this.snap.sessionId ? now : this.logEndedAt || now,
+      items: this.log
+    })
+  }
+
+  get recapItems(): readonly RecapItem[] {
+    return this.log
+  }
+
+  /** Every finished answer goes into the session log; a revised question keeps one entry with its latest text. */
+  private record(q: QuestionEvent, ev: AnswerEvent, mode: DefenseMode): void {
+    if (ev.sessionId !== this.logSession || !ev.text.trim()) return
+    let item = this.log.find((x) => x.questionId === q.questionId)
+    if (!item) {
+      item = { questionId: q.questionId, at: this.d.now(), mode, question: q.text, answers: {}, refinements: [] }
+      this.log.push(item)
+      if (this.log.length > MAX_LOG) this.log.shift()
+    }
+    item.question = q.text
+    if (ev.kind === 'refine') {
+      const action = ev.refine?.action
+      if (action) item.refinements = [...item.refinements.filter((r) => r.action !== action), { action, text: ev.text }]
+    } else {
+      item.answers = { ...item.answers, [ev.kind]: ev.text }
+      if (ev.kind === 'say' || ev.kind === 'screen') item.mode = mode
+    }
+    this.snap.log = this.log.slice(-SNAPSHOT_LOG).map(
+      (i): LogEntry => ({
+        questionId: i.questionId,
+        at: i.at,
+        mode: i.mode,
+        question: shorten(i.question, 200),
+        answer: shorten(i.answers.say ?? i.answers.screen ?? i.answers.points ?? i.answers.deep ?? '', SNAPSHOT_ANSWER_CHARS)
+      })
+    )
   }
 
   private handle(dec: Decision, via: 'auto' | 'manual'): void {
@@ -492,8 +616,8 @@ export class SessionManager {
       case 'expand':
         this.generate(dec.question, ['deep'])
         break
-      case 'candidate':
-        if (!dec.candidate.held) this.snap.state = 'question_candidate'
+      case 'pending':
+        if (!dec.pending.held) this.snap.state = 'question_pending'
         else if (this.snap.state === 'partial_transcript') this.snap.state = 'answer_ready'
         break
       case 'duplicate':
@@ -519,6 +643,7 @@ export class SessionManager {
   private applyQuestion(q: QuestionEvent): void {
     this.drop((f) => f.questionId !== q.questionId || f.revision !== q.revision)
     this.board.setActive(q.questionId, q.revision)
+    this.lastQ = q
     if (q.supersedes) this.snap.state = 'superseded'
     if (this.persist) this.d.db.upsertQuestion(q)
   }
@@ -527,7 +652,7 @@ export class SessionManager {
     const c = this.coord
     const a = c?.active ?? null
     this.snap.activeQuestion = a ? { questionId: a.questionId, revision: a.revision, text: a.text, source: a.source, kind: a.kind, trigger: a.trigger } : null
-    this.snap.candidates = c?.candidates ?? []
+    this.snap.pendingQuestions = c?.pendingQuestions ?? []
     this.snap.waiting = c?.waitingIds ?? []
     this.snap.recentQuestions = (c?.questions ?? [])
       .filter((q) => q.questionId !== a?.questionId)
@@ -556,16 +681,18 @@ export class SessionManager {
   }
 
   /** Say-it first; I start points once say has its first token, so the long answer never delays the short one. */
-  private generate(
-    q: QuestionEvent,
-    kinds: AnswerKind[],
-    screen?: { image: ChatImage | null; ocrText: string | null; task: ScreenTask; withCode: boolean; codeLang: string }
-  ): void {
+  private generate(q: QuestionEvent, kinds: AnswerKind[], screen?: ScreenInput): void {
     const [first, ...rest] = kinds
     // Pressed again while it is being written: a second request would only take the slot and the text from the first.
     if (this.board.answers[first]?.status === 'streaming' && !this.stuck(first)) return
     // What is left of the previous answer must not take a slot from the new one.
     this.drop((f) => kinds.includes(f.kind))
+    // A new main answer makes a refinement of the old one meaningless.
+    if (first === 'say' || first === 'screen') {
+      this.drop((f) => f.kind === 'refine')
+      this.board.release('refine')
+      this.snap.answers = this.board.answers
+    }
     this.snap.state = 'generating'
     void this.request(q, first, screen, () => {
       for (const k of rest) void this.request(q, k)
@@ -577,13 +704,10 @@ export class SessionManager {
     return !this.board.answers[kind]?.text && [...this.inflight.values()].some((f) => f.kind === kind && now >= f.stuckAt)
   }
 
-  private async request(
-    q: QuestionEvent,
-    kind: AnswerKind,
-    screen?: { image: ChatImage | null; ocrText: string | null; task: ScreenTask; withCode: boolean; codeLang: string },
-    onFirstToken?: () => void
-  ): Promise<void> {
-    const role: ModelRole = kind === 'deep' ? 'deep_answer' : kind === 'screen' && screen?.image ? 'vision' : 'quick_answer'
+  private async request(q: QuestionEvent, kind: AnswerKind, screen?: ScreenInput, onFirstToken?: () => void, refine?: RefineInput): Promise<void> {
+    // «Explain the code in detail» is a long answer: it goes to the model for detailed answers, as «more» does.
+    const role: ModelRole =
+      kind === 'deep' || (kind === 'refine' && refine?.action === 'code') ? 'deep_answer' : kind === 'screen' && screen?.image ? 'vision' : 'quick_answer'
     const initial = this.d.resolve(role) ?? (role === 'deep_answer' ? this.d.resolve('quick_answer') : null)
     const answerId = this.d.newId()
     const base: AnswerEvent = {
@@ -601,7 +725,8 @@ export class SessionManager {
       latencyMs: null,
       usage: null,
       usageCostUsd: null,
-      error: null
+      error: null,
+      ...(refine && { refine: { action: refine.action, of: refine.of } })
     }
     this.board.claim(kind, answerId)
     const publish = (ev: AnswerEvent) => {
@@ -641,24 +766,51 @@ export class SessionManager {
       onFirstToken?.()
       return
     }
+    const templates = this.d.templates()
+    if (!templates) {
+      this.finish(
+        { ...base, status: 'blocked', error: appError('license_required', t('Войдите через Telegram: ответы и прогон доступны с Capri Academy Pro')) },
+        publish
+      )
+      onFirstToken?.()
+      return
+    }
     const windowStart = q.endMs - s.contextWindowMin * 60_000
-    const knowledge: Chunk[] = this.index ? this.index.search(q.text, 8).map((r) => r.chunk) : []
-    const prompt = buildPrompt({
-      question: q.text,
-      kind,
-      profile,
-      answerLang: s.answerLang,
-      transcript: this.finals.filter((f) => f.endMs >= windowStart && f.endMs <= q.endMs + 1000),
-      earlierQuestions: (this.coord?.questions ?? [])
-        .filter((h) => h.questionId !== q.questionId)
-        .slice(-8)
-        .map((h) => h.text),
-      knowledge,
-      screen: screen
-        ? { task: screen.task, withCode: screen.withCode, codeLang: screen.codeLang, ocrText: screen.ocrText ?? undefined, image: screen.image ?? undefined }
-        : undefined
-    })
+    let budgetTokens = s.contextBudget
+    const reserved = estimateTokens(profile.assignment) + estimateTokens(profile.notes)
+    // A refinement looks for the code its answer talks about, so the previous answer joins the search query.
+    const query = refine ? `${q.text}\n${refine.previous.slice(0, 1500)}` : q.text
+    const build = () =>
+      buildPrompt(
+        {
+          question: q.text,
+          kind,
+          mode: s.defenseMode,
+          profile,
+          answerLang: s.answerLang,
+          transcript: this.finals.filter((f) => f.endMs >= windowStart && f.endMs <= q.endMs + 1000),
+          earlierQuestions: (this.coord?.questions ?? [])
+            .filter((h) => h.questionId !== q.questionId)
+            .slice(-8)
+            .map((h) => h.text),
+          materials: planContext({ materials: this.materials, index: this.index, question: query, mode: s.defenseMode, budgetTokens, reserved }),
+          screen: screen
+            ? {
+                task: screen.task,
+                withCode: screen.withCode,
+                codeLang: screen.codeLang,
+                ocrText: screen.ocrText ?? undefined,
+                image: screen.image ?? undefined
+              }
+            : undefined,
+          refine: refine ? { action: refine.action, previous: refine.previous } : undefined,
+          spoken: s.teleprompter
+        },
+        templates
+      )
+    let prompt = build()
     base.promptPreset = prompt.preset
+    let shrunk = false
 
     let target: ResolvedTarget = initial
     let fellBack = false
@@ -720,12 +872,16 @@ export class SessionManager {
         this.d.outcome?.(target.cfg.id, target.model, !!res.text.trim())
         if (!res.text.trim()) {
           // It has been paid for, but a silent «done» with nothing to read looks like a hang.
-          const error = { ...appError('unknown', t('лимит мог уйти на размышления — повторите или выберите другую модель')), message: t('Модель вернула пустой ответ') }
+          const error = {
+            ...appError('unknown', t('лимит мог уйти на размышления — повторите или выберите другую модель')),
+            message: t('Модель вернула пустой ответ')
+          }
           this.d.log('answer_empty', { provider: target.cfg.id, model: target.model, kind, usage: res.usage })
           this.finish({ ...ev, status: 'error', error }, publish)
           onFirstToken?.()
           return
         }
+        this.record(q, ev, s.defenseMode)
         this.finish(ev, publish)
         if (kind === 'say' || kind === 'screen') this.coord?.markAnswered(q.questionId, q.revision)
         return
@@ -736,10 +892,19 @@ export class SessionManager {
           this.finish({ ...ev, text, status: this.board.isActive(q.questionId, q.revision) ? 'cancelled' : 'stale', error: err }, publish)
           return
         }
-        const candidate = !fellBack && !text && ['timeout', 'server', 'rate_limit', 'network'].includes(err.code) ? this.d.fallback(role, target.cfg.id) : null
-        // I apply the cloud consent gate to the fallback too: a local failure must not leak CV and transcript to the cloud.
+        // The model's context is smaller than the budget: I ask once more with a quarter of the materials.
+        if (!shrunk && !text && isContextOverflow(err)) {
+          shrunk = true
+          budgetTokens = Math.max(1000, Math.floor(budgetTokens / 4))
+          prompt = build()
+          this.d.log('context_overflow', { provider: target.cfg.id, model: target.model, budgetTokens })
+          this.notice(t('Материалы не поместились в контекст модели — отвечаю по сокращённой выборке. Уменьшите бюджет контекста в настройках.'))
+          continue
+        }
+        const spare = !fellBack && !text && ['timeout', 'server', 'rate_limit', 'network'].includes(err.code) ? this.d.fallback(role, target.cfg.id) : null
+        // I apply the cloud consent gate to the fallback too: a local failure must not leak study materials and transcript to the cloud.
         const now = this.d.settings()
-        const fb = candidate && (candidate.isLocal || (now.consent.cloud && !now.offline)) ? candidate : null
+        const fb = spare && (spare.isLocal || (now.consent.cloud && !now.offline)) ? spare : null
         this.d.outcome?.(target.cfg.id, target.model, false)
         this.d.log('answer_error', { provider: target.cfg.id, model: target.model, code: err.code, status: err.status, detail: err.detail })
         if (fb) {

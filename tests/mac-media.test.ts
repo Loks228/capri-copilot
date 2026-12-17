@@ -124,7 +124,7 @@ describe('permissions on Windows', () => {
   })
 })
 
-describe('capturing the other person', () => {
+describe('capturing the professor in a call', () => {
   const opts: CaptureOptions = { sessionId: 's', micDeviceId: null, systemDeviceId: 'sonar-chat', captureMic: false, captureSystem: true }
   const getDisplayMedia = vi.fn()
   const getUserMedia = vi.fn()

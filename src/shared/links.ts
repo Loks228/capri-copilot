@@ -1,4 +1,4 @@
-export const REPO_URL = 'https://github.com/Magerko/copilot'
+export const REPO_URL = 'https://github.com/Loks228/capri-copilot'
 
 // GitHub rejects very long URLs; I keep the prefilled body well under the ~8 KB that browsers and GitHub accept.
 const MAX_BODY = 6000

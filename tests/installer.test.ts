@@ -20,11 +20,11 @@ function macros(text: string): Record<string, string[]> {
 }
 
 describe('the list of installed files', () => {
-  const m = macros(manifest(['Copilot.exe', 'resources\\app.asar', 'resources\\unpacked\\a\\b.dll', 'locales\\ru.pak', 'a$b.txt']))
+  const m = macros(manifest(['CapriCoPilot.exe', 'resources\\app.asar', 'resources\\unpacked\\a\\b.dll', 'locales\\ru.pak', 'a$b.txt']))
 
   it('has every packaged file and what the installer adds, the uninstaller last', () => {
     expect(m.copilotFiles).toEqual([
-      'Copilot.exe',
+      'CapriCoPilot.exe',
       'a$$b.txt',
       'locales\\ru.pak',
       'resources\\app.asar',
@@ -39,13 +39,13 @@ describe('the list of installed files', () => {
     expect(m.copilotDirsDeepFirst).toEqual([...m.copilotDirs].reverse())
   })
 
-  it('knows the names Copilot has in its own folder', () => {
-    expect(m.copilotTopNames).toEqual(['Copilot.exe', `Uninstall ${productName}.exe`, 'a$$b.txt', 'locales', 'resources'])
+  it('knows the names Capri CoPilot has in its own folder', () => {
+    expect(m.copilotTopNames).toEqual(['CapriCoPilot.exe', `Uninstall ${productName}.exe`, 'a$$b.txt', 'locales', 'resources'])
   })
 
   it('stops the build at a name NSIS would read as something else', () => {
     for (const f of ['a${INSTDIR}b.txt', '${x', 'resources\\$%TEMP%.txt', 'dir$\\next.txt']) {
-      expect(() => manifest(['Copilot.exe', f]), f).toThrow(`"${f}": the NSIS uninstaller would look for another file`)
+      expect(() => manifest(['CapriCoPilot.exe', f]), f).toThrow(`"${f}": the NSIS uninstaller would look for another file`)
     }
     for (const f of ['$INSTDIR.txt', 'a$(x).txt', 'a$$b.txt', 'a$', '{x}%y%.txt']) manifest([f])
   })
@@ -54,9 +54,9 @@ describe('the list of installed files', () => {
     const dir = mkdtempSync(join(tmpdir(), 'copilot-pack-'))
     try {
       mkdirSync(join(dir, 'resources', 'deep'), { recursive: true })
-      writeFileSync(join(dir, 'Copilot.exe'), '')
+      writeFileSync(join(dir, 'CapriCoPilot.exe'), '')
       writeFileSync(join(dir, 'resources', 'deep', 'x.txt'), '')
-      expect(installedFiles(dir).sort()).toEqual(['Copilot.exe', 'resources\\deep\\x.txt'])
+      expect(installedFiles(dir).sort()).toEqual(['CapriCoPilot.exe', 'resources\\deep\\x.txt'])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -89,7 +89,7 @@ describe('the installer script', () => {
     const removal = /^!macro customRemoveFiles\n([\s\S]*?)^!macroend/m.exec(code)![1]
     // Abort is what keeps the registry entries and makes the exit code 2; RMDir comes after it.
     expect(removal).toMatch(
-      /copilotFiles copilotDelete\s+\$\{ifNot\} \$\{isUpdated\}\s+\$\{andIf\} \$copilotBusy != ""[\s\S]*\n    Abort "\$R0"\n  \$\{endIf\}\n[\s\S]*RMDir "\$INSTDIR"/
+      /copilotFiles copilotDelete\s+\$\{ifNot\} \$\{isUpdated\}\s+\$\{andIf\} \$copilotBusy != ""[\s\S]*\n {4}Abort "\$R0"\n {2}\$\{endIf\}\n[\s\S]*RMDir "\$INSTDIR"/
     )
   })
 

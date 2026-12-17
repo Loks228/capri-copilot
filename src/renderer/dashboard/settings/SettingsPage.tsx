@@ -1,17 +1,22 @@
 import { t, tk } from '@shared/i18n'
 import { useState } from 'react'
 import { SHORTCUT_LABEL } from '@shared/shortcuts'
-import type { AppSnapshot, AsrStatus, DiagReport, ShortcutAction, ShortcutResult } from '@shared/types'
+import { ENDONYM } from '@shared/endonyms'
+import { ANSWER_LANGS, BUDGET_CHOICES, DEFENSE_MODES, MODE_ICON, MODE_LABEL } from '@shared/modes'
+import type { AppSnapshot, AsrStatus, DefenseMode, DiagReport, Lang, ShortcutAction, ShortcutResult } from '@shared/types'
 import { api, isMac } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
 import { pretty, toAccelerator } from '../../lib/keys'
 import type { Ctx } from '../App'
-import { ErrorText, fmtDate, ReportActions, Section, Toggle, UiLangSelect } from '../ui'
+import { ContextGauge, ErrorText, fmtDate, fmtTokens, ReportActions, Section, Toggle, UiLangSelect } from '../ui'
+import { AccountTab } from './AccountTab'
 import { AudioTab } from './AudioTab'
 import { ProvidersTab } from './Providers'
 
 const TABS = [
+  ['account', tk('Аккаунт')],
   ['providers', tk('Провайдеры')],
+  ['answers', tk('Ответы')],
   ['audio', tk('Речь и звук')],
   ['overlay', tk('Подсказки')],
   ['shortcuts', tk('Горячие клавиши')],
@@ -32,7 +37,9 @@ export function SettingsPage({ ctx, snap, asr, tab }: { ctx: Ctx; snap: AppSnaps
           </button>
         ))}
       </nav>
+      {cur === 'account' && <AccountTab ctx={ctx} />}
       {cur === 'providers' && <ProvidersTab ctx={ctx} />}
+      {cur === 'answers' && <AnswersTab ctx={ctx} snap={snap} />}
       {cur === 'audio' && <AudioTab ctx={ctx} asr={asr} />}
       {cur === 'overlay' && <OverlayTab ctx={ctx} snap={snap} />}
       {cur === 'shortcuts' && <ShortcutsTab ctx={ctx} />}
@@ -40,6 +47,59 @@ export function SettingsPage({ ctx, snap, asr, tab }: { ctx: Ctx; snap: AppSnaps
       {cur === 'usage' && <UsageTab ctx={ctx} snap={snap} />}
       {cur === 'diagnostics' && <DiagnosticsTab />}
     </div>
+  )
+}
+
+function AnswersTab({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
+  const s = ctx.settings
+  return (
+    <>
+      <Section title={t('Режим и язык ответов')}>
+        <div className="grid2">
+          <label className="field">
+            <span>{t('Режим защиты')}</span>
+            <select className="input" value={s.defenseMode} onChange={(e) => void ctx.patch({ defenseMode: e.target.value as DefenseMode })}>
+              {DEFENSE_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {MODE_ICON[m]} {t(MODE_LABEL[m])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>{t('Язык ответов')}</span>
+            <select className="input" value={s.answerLang} onChange={(e) => void ctx.patch({ answerLang: e.target.value as Lang })}>
+              {ANSWER_LANGS.map((l) => (
+                <option key={l} value={l}>
+                  {ENDONYM[l]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="small muted">
+          {t('Ответ всегда пишется на выбранном языке, на каком бы языке ни прозвучал вопрос. Язык распознавания речи настраивается отдельно — в «Речь и звук».')}
+        </div>
+      </Section>
+      <Section title={t('Бюджет контекста')}>
+        <label className="field">
+          <span>{t('Сколько материалов курса может уйти в один ответ')}</span>
+          <select className="input" value={s.contextBudget} onChange={(e) => void ctx.patch({ contextBudget: Number(e.target.value) })}>
+            {BUDGET_CHOICES.map((n) => (
+              <option key={n} value={n}>
+                {t('~{n} токенов', { n: fmtTokens(n) })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ContextGauge stats={snap.context} />
+        <div className="small muted">
+          {t(
+            'Если всё не помещается, большие файлы идут фрагментами, подходящими к вопросу. Для локальных моделей (Ollama, LM Studio) выберите 4k–8k, облачным подходит 16k–64k. Чем больше бюджет, тем дороже запрос и дольше первый ответ.'
+          )}
+        </div>
+      </Section>
+    </>
   )
 }
 
@@ -142,10 +202,10 @@ function OverlayTab({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
           hint={
             isMac
               ? t(
-                  'Тот же системный флаг. Если на звонке попросят показать экран, окна Copilot могут не попасть в поток — но вы их видите. Не гарантия: зависит от программы захвата.'
+                  'Тот же системный флаг. Если на звонке попросят показать экран, окна Capri CoPilot могут не попасть в поток — но вы их видите. Не гарантия: зависит от программы захвата.'
                 )
               : t(
-                  'Тот же флаг Windows. Если на звонке попросят показать экран, окна Copilot не попадут в поток — но вы их видите. Не гарантия: зависит от программы захвата.'
+                  'Тот же флаг Windows. Если на звонке попросят показать экран, окна Capri CoPilot не попадут в поток — но вы их видите. Не гарантия: зависит от программы захвата.'
                 )
           }
         />
@@ -245,7 +305,7 @@ function PrivacyTab({ ctx }: { ctx: Ctx }) {
     <div className="col" style={{ gap: 16 }}>
       <Section title={t('Разрешения')}>
         <Toggle on={c.mic} onChange={(v) => set('mic', v)} label={t('Захват микрофона')} />
-        <Toggle on={c.system} onChange={(v) => set('system', v)} label={t('Захват системного звука (голос собеседника)')} />
+        <Toggle on={c.system} onChange={(v) => set('system', v)} label={t('Захват системного звука (голос преподавателя в звонке)')} />
         <Toggle
           on={c.screen}
           onChange={(v) => set('screen', v)}
@@ -272,7 +332,7 @@ function PrivacyTab({ ctx }: { ctx: Ctx }) {
       <Section title={t('Данные')}>
         <div className="small">
           {t('История, транскрипты и индексы документов лежат в SQLite в')}{' '}
-          <span className="mono">{isMac ? '~/Library/Application Support/copilot' : '%APPDATA%\\copilot'}</span>
+          <span className="mono">{isMac ? '~/Library/Application Support/capri-copilot' : '%APPDATA%\\capri-copilot'}</span>
           {isMac
             ? t('. Ключи — в отдельном файле, зашифрованном macOS (Связка ключей). Сырое аудио не сохраняется.')
             : t('. Ключи — в отдельном файле, зашифрованном Windows (DPAPI). Сырое аудио не сохраняется.')}
@@ -295,7 +355,7 @@ function PrivacyTab({ ctx }: { ctx: Ctx }) {
           {msg && <span className="small">{msg}</span>}
         </div>
         <div className="small muted">
-          {t('Ответственность за допустимость записи и AI-подсказок в конкретном интервью/встрече — на пользователе. Сообщайте участникам о записи.')}
+          {t('Вы отвечаете за то, разрешены ли запись и AI-подсказки на конкретной защите или занятии. Сообщайте участникам о записи.')}
         </div>
       </Section>
     </div>
@@ -461,7 +521,7 @@ function DiagnosticsTab() {
         {!rep && (
           <div className="muted small">{t('Проверит ключи, распознавание, соединение с моделями, горячие клавиши, защиту окна, офлайн-режим и базу.')}</div>
         )}
-        <ReportActions title={t('Проблема в Copilot')} />
+        <ReportActions title={t('Проблема в Capri CoPilot')} />
       </Section>
       <Section title={t('Журнал (без ключей и текстов разговоров)')}>
         <div className="col mono small scroll" style={{ maxHeight: 280, gap: 2 }}>

@@ -346,7 +346,7 @@ export class CaptureController {
     const { why, failed } = ch.fate.ended
     const next = source === 'user' ? 'reopen' : this.remote.ended(failed, Date.now() - ch.openedAt)
     if (next === 'error') {
-      km.sendAudioStatus({ source, state: 'error', k: tk('звук собеседника недоступен: {msg}'), v: { msg: why } })
+      km.sendAudioStatus({ source, state: 'error', k: tk('звук преподавателя недоступен: {msg}'), v: { msg: why } })
       await this.close(source, true)
     } else await this.reopen(source, next === 'fallback' ? null : why)
   }
@@ -419,8 +419,8 @@ function outputSignature(devices: MediaDeviceInfo[]): string {
 
 function remoteError(policy: RemotePolicy, msg: string): { k: string; v: Record<string, string> } {
   return policy.fallback
-    ? { k: tk('звук собеседника недоступен: {why}, а весь звук Windows захватить не удалось: {msg}'), v: { why: LOOPBACK_REASON[policy.fallback], msg } }
-    : { k: tk('звук собеседника недоступен: {msg}'), v: { msg } }
+    ? { k: tk('звук преподавателя недоступен: {why}, а весь звук Windows захватить не удалось: {msg}'), v: { why: LOOPBACK_REASON[policy.fallback], msg } }
+    : { k: tk('звук преподавателя недоступен: {msg}'), v: { msg } }
 }
 
 /** The selected device through the helper, or all Windows audio when none is selected or the helper does not work. */

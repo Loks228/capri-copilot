@@ -31,7 +31,7 @@ beforeEach(() => {
 })
 
 describe('the overlay warning about a selected device that is gone', () => {
-  const gone = { source: 'remote' as const, state: 'error', k: 'звук собеседника недоступен: {msg}', v: { msg: LOOPBACK_REASON.device } }
+  const gone = { source: 'remote' as const, state: 'error', k: 'звук преподавателя недоступен: {msg}', v: { msg: LOOPBACK_REASON.device } }
   const unplugged = { source: 'remote' as const, state: 'warn', k: '{why} — переподключаюсь…', v: { why: 'устройство отключено' } }
   const back = { ...unplugged, v: { why: 'устройство подключено' } }
 
@@ -53,7 +53,7 @@ describe('the overlay warning about a selected device that is gone', () => {
     const texts = UI_LANGS.map((l) => (setLang(l), shown()))
     expect(new Set(texts).size).toBe(4)
     expect(texts).toContain(
-      'Собеседника не слышно: выбранное устройство воспроизведения недоступно. Подключите его, и звук вернётся сам; другое устройство из «Настройки → Речь и звук» включится со следующей сессии.'
+      'Преподавателя не слышно: выбранное устройство воспроизведения недоступно. Подключите его, и звук вернётся сам; другое устройство из «Настройки → Речь и звук» включится со следующей сессии.'
     )
   })
 
@@ -107,7 +107,7 @@ describe('the overlay warning about all Windows audio', () => {
   })
 
   it('does not say that everything is captured once nothing is', () => {
-    const error = { source: 'remote' as const, state: 'error', k: 'звук собеседника недоступен: {msg}', v: { msg: 'boom' } }
+    const error = { source: 'remote' as const, state: 'error', k: 'звук преподавателя недоступен: {msg}', v: { msg: 'boom' } }
     notify(fallback)
     notify(error)
     expect(shown()).not.toContain('ALL Windows audio')
@@ -120,7 +120,7 @@ describe('the overlay warning about all Windows audio', () => {
   })
 
   it('an error without a fallback is not its business', () => {
-    notify({ source: 'remote', state: 'error', k: 'звук собеседника недоступен: {msg}', v: { msg: 'boom' } })
+    notify({ source: 'remote', state: 'error', k: 'звук преподавателя недоступен: {msg}', v: { msg: 'boom' } })
     expect(writes).toEqual([])
   })
 

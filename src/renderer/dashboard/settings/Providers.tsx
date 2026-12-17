@@ -11,7 +11,7 @@ const ROLE_LABEL: Record<ModelRole, string> = {
   deep_answer: tk('Подробный ответ'),
   vision: tk('Снимки экрана (vision)'),
   classification: tk('Классификация'),
-  post_session_summary: tk('Итог встречи')
+  post_session_summary: tk('Итог сессии')
 }
 
 export function ProviderForm({
@@ -131,18 +131,25 @@ export function ModelSelect({ providerId, value, onChange }: { providerId: strin
   const [models, setModels] = useState<ModelInfo[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
-  const load = async (refresh: boolean) => {
+  const show = (list: ModelInfo[]) => {
     setErr(null)
-    try {
-      setModels(await api.providers.models(providerId, refresh))
-    } catch (e) {
-      setErr((e as Error).message)
-      setModels([])
-    }
+    setModels(list)
   }
+  const fail = (e: Error) => {
+    setErr(e.message)
+    setModels([])
+  }
+  const refresh = () => api.providers.models(providerId, true).then(show, fail)
   useEffect(() => {
-    void load(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // A slow answer for the provider picked before must not overwrite the list of the one picked now.
+    let live = true
+    api.providers.models(providerId, false).then(
+      (list) => live && show(list),
+      (e: Error) => live && fail(e)
+    )
+    return () => {
+      live = false
+    }
   }, [providerId])
 
   const known = models?.some((m) => m.id === value)
@@ -162,7 +169,7 @@ export function ModelSelect({ providerId, value, onChange }: { providerId: strin
             ))}
           </select>
         )}
-        <button className="btn sm" title={t('Обновить список из API')} onClick={() => void load(true)}>
+        <button className="btn sm" title={t('Обновить список из API')} onClick={() => void refresh()}>
           ↻
         </button>
         <button className="btn sm ghost" onClick={() => setManual((v) => !v)}>

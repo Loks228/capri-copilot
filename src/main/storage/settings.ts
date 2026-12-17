@@ -1,14 +1,20 @@
+import { DEFAULT_BUDGET, isAnswerLang, isDefenseMode } from '@shared/modes'
+import { clampBudget } from '../context/budget'
 import { migrateAccelerator } from '@shared/shortcuts'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { DeepPartial, ProviderConfig, Settings, UiLang } from '@shared/types'
 
 export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
+  appMode: null,
   uiLang: 'en',
-  answerLang: 'auto',
+  answerLang: 'uk',
+  defenseMode: 'lab',
+  contextBudget: DEFAULT_BUDGET,
   offline: false,
   autoAnswer: false,
-  asr: { backend: 'cpu', model: 'base', language: 'ru', vocabulary: ['PostgreSQL', 'FastAPI', 'Kubernetes', 'Docker', 'React', 'TypeScript'], threads: 6 },
+  teleprompter: false,
+  asr: { backend: 'cpu', model: 'base', language: 'uk', vocabulary: ['Python', 'C++', 'Java', 'JavaScript', 'SQL', 'GitHub', 'Big-O'], threads: 6 },
   audio: { micDeviceId: null, systemDeviceId: null, captureMic: true, captureSystem: true, endOfSpeech: 'reliable' },
   contextWindowMin: 3,
   overlay: {
@@ -29,6 +35,9 @@ export const DEFAULT_SETTINGS: Settings = {
     scrollUp: 'Control+Alt+Up',
     scrollDown: 'Control+Alt+Down',
     expand: 'Control+Alt+E',
+    modeLab: 'Control+Alt+1',
+    modeHomework: 'Control+Alt+2',
+    modeModule: 'Control+Alt+3',
     panic: 'Control+Alt+Backspace'
   },
   history: true,
@@ -51,6 +60,23 @@ export function deepMerge<T>(base: T, patch: DeepPartial<T> | undefined): T {
         : v
   }
   return out as T
+}
+
+/** Values an old or hand-edited file can hold that this version does not have fall back to the defaults. */
+export function sanitizeSettings(s: Settings): Settings {
+  const answerLang = isAnswerLang(s.answerLang) ? s.answerLang : DEFAULT_SETTINGS.answerLang
+  const defenseMode = isDefenseMode(s.defenseMode) ? s.defenseMode : DEFAULT_SETTINGS.defenseMode
+  const contextBudget = clampBudget(s.contextBudget)
+  // Only a real true turns it on: a hand-edited "false" string must not.
+  const teleprompter = s.teleprompter === true
+  const appMode = s.appMode === 'cloud' || s.appMode === 'local' ? s.appMode : null
+  return answerLang === s.answerLang &&
+    defenseMode === s.defenseMode &&
+    contextBudget === s.contextBudget &&
+    teleprompter === s.teleprompter &&
+    appMode === s.appMode
+    ? s
+    : { ...s, answerLang, defenseMode, contextBudget, teleprompter, appMode }
 }
 
 function readJson<T>(path: string): T | null {
@@ -79,7 +105,7 @@ export class SettingsStore {
   ) {
     const file = readJson<DeepPartial<Settings>>(settingsPath)
     // A fresh install follows the OS language; an existing settings file without uiLang predates the choice and has always meant Russian.
-    this.current = deepMerge({ ...DEFAULT_SETTINGS, uiLang: file ? 'ru' : systemLang }, file ?? undefined)
+    this.current = sanitizeSettings(deepMerge({ ...DEFAULT_SETTINGS, uiLang: file ? 'ru' : systemLang }, file ?? undefined))
     this.providerList = readJson<ProviderConfig[]>(providersPath) ?? []
     const migrated = Object.fromEntries(Object.entries(this.current.shortcuts).map(([a, k]) => [a, typeof k === 'string' ? migrateAccelerator(k) : k]))
     if (JSON.stringify(migrated) !== JSON.stringify(this.current.shortcuts)) {
@@ -93,7 +119,7 @@ export class SettingsStore {
   }
 
   patch(p: DeepPartial<Settings>): Settings {
-    this.current = deepMerge(this.current, p)
+    this.current = sanitizeSettings(deepMerge(this.current, p))
     writeJson(this.settingsPath, this.current)
     return this.current
   }

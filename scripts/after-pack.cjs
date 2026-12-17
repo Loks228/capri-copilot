@@ -1,8 +1,9 @@
 const { mkdirSync, readdirSync, writeFileSync } = require('node:fs')
 const { dirname, join } = require('node:path')
+const { productName } = require('../package.json')
 
 /** What the NSIS installer adds to the packaged folder by itself. */
-const ADDED = ['resources\\elevate.exe', 'Uninstall Copilot.exe']
+const ADDED = ['resources\\elevate.exe', `Uninstall ${productName}.exe`]
 
 function installedFiles(appOutDir) {
   return readdirSync(appOutDir, { recursive: true, withFileTypes: true })

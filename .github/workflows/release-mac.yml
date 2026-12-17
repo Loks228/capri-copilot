@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          app=release/mac-arm64/Copilot.app
+          app="release/mac-arm64/Capri CoPilot.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           # Captured first: under pipefail, grep -q closing the pipe early would fail the step.
           signature=$(codesign --display --verbose=2 "$app" 2>&1)
@@ -43,7 +43,7 @@ jobs:
           for key in NSMicrophoneUsageDescription NSScreenCaptureUsageDescription NSAudioCaptureUsageDescription LSMinimumSystemVersion; do
             /usr/libexec/PlistBuddy -c "Print :$key" "$app/Contents/Info.plist"
           done
-          test "$(lipo -archs "$app/Contents/MacOS/Copilot")" = arm64
+          test "$(lipo -archs "$app/Contents/MacOS/Capri CoPilot")" = arm64
           modules="$app/Contents/Resources/app.asar.unpacked/node_modules"
           for addon in onnxruntime-node/bin/napi-v6/darwin/arm64/onnxruntime_binding.node @napi-rs/canvas-darwin-arm64/skia.darwin-arm64.node; do
             node -e 'require(require("path").resolve(process.argv[1])); console.log("loads:", process.argv[1])' "$modules/$addon"
@@ -57,15 +57,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$PWD/release/mac-arm64/Copilot.app/Contents/MacOS/Copilot" > smoke.log 2>&1 &
+          "$PWD/release/mac-arm64/Capri CoPilot.app/Contents/MacOS/Capri CoPilot" > smoke.log 2>&1 &
           pid=$!
           sleep 20
           cat smoke.log
           # Still running, with a live window process, and far enough to have opened its database.
           kill -0 "$pid"
-          pgrep -fl 'Copilot Helper \(Renderer\)'
+          pgrep -fl 'Capri CoPilot Helper \(Renderer\)'
           data="$HOME/Library/Application Support"
-          test -f "$data/copilot/kairos.db" || test -f "$data/kairos-m/kairos.db"
+          test -f "$data/capri-copilot/capri.db"
           kill "$pid"
       - name: SHA-256
         shell: bash
@@ -78,7 +78,7 @@ jobs:
           ls -l ./*.dmg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: copilot-macos-dmg
+          name: capri-copilot-macos-dmg
           path: |
             release/*.dmg
             release/*.dmg.sha256

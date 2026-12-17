@@ -227,3 +227,58 @@ body {
   flex: none;
   min-height: 22px;
 }
+
+.ov-foot {
+  align-items: center;
+}
+.ov-prov {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+.ov-btn.wide {
+  width: auto;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ov-refine {
+  border-left: 3px solid var(--accent);
+  padding: 2px 0 2px 10px;
+  margin: 6px 0;
+}
+.ov-refine-head {
+  font-size: 11px;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+
+/* Spoken teleprompter: larger type, paragraphs instead of bullets, key terms highlighted. */
+.ov.teleprompter .ov-say {
+  font-size: 1.6em;
+  line-height: 1.45;
+}
+.ov-spoken p {
+  margin: 0 0 0.55em;
+  font-size: 1.12em;
+  line-height: 1.55;
+}
+.ov.teleprompter .ov-refine .md,
+.ov.teleprompter .ov-deep .md {
+  font-size: 1.08em;
+  line-height: 1.55;
+}
+.ov.teleprompter .ov-say strong,
+.ov.teleprompter .ov-spoken strong,
+.ov.teleprompter .ov-refine strong,
+.ov.teleprompter .ov-deep strong {
+  color: var(--text);
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.ov-btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
